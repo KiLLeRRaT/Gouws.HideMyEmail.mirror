@@ -15,7 +15,8 @@ import { errorMessage } from "../api/problem";
 import { PasswordField } from "../components/PasswordField";
 import { useAuth } from "../hooks/useAuth";
 import type { LoginLocationState } from "../Routes";
-import { textFieldProps } from "../utils/fieldProps";
+import { emailHtmlInput, textFieldProps } from "../utils/fieldProps";
+import { safeGutters, safeInset } from "../utils/safeArea";
 import { loginSchema, type LoginForm } from "../validations/Schemas";
 
 function loginErrorMessage(error: unknown): string {
@@ -65,7 +66,9 @@ export function LoginPage() {
 				display: "grid",
 				placeItems: "center",
 				bgcolor: "background.default",
-				px: 2
+				...safeGutters(16),
+				paddingTop: safeInset("top", 16),
+				paddingBottom: safeInset("bottom", 16)
 			}}
 		>
 			<Paper variant="outlined" sx={{ width: "100%", maxWidth: 400, p: { xs: 3, sm: 4 } }}>
@@ -94,6 +97,7 @@ export function LoginPage() {
 								required
 								fullWidth
 								autoFocus
+								slotProps={{ htmlInput: emailHtmlInput }}
 							/>
 						)}
 					/>

@@ -7,6 +7,17 @@ import type {
 } from "react-hook-form";
 
 /**
+ * `slotProps.htmlInput` for email-address fields: the iOS email keyboard, and no automatic
+ * capitalisation, autocorrect or spellcheck (iOS would otherwise type "Admin@…").
+ */
+export const emailHtmlInput = {
+	inputMode: "email",
+	autoCapitalize: "none",
+	autoCorrect: "off",
+	spellCheck: false
+} as const;
+
+/**
  * Extra props for every MUI `TextField select`.
  *
  * - `name` lands on the Select's hidden native <input> (Chrome: "A form field element should have

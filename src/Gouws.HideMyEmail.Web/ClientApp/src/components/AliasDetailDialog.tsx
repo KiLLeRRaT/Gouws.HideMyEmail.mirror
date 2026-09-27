@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -11,8 +10,6 @@ import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { useTheme } from "@mui/material/styles";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
@@ -31,7 +28,9 @@ import { MissingAtProviderChip, SourceChip } from "./AliasChips";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CopyAddressButton } from "./CopyAddressButton";
 import { DestinationSelect } from "./DestinationSelect";
+import { EmailAddress } from "./EmailAddress";
 import { FormErrorAlert } from "./FormErrorAlert";
+import { DialogForm, ResponsiveDialog } from "./ResponsiveDialog";
 
 export interface AliasDetailDialogProps {
 	/** The alias to edit; `null` closes the dialog. */
@@ -41,8 +40,6 @@ export interface AliasDetailDialogProps {
 
 export function AliasDetailDialog({ alias, onClose }: AliasDetailDialogProps) {
 	const titleId = useId();
-	const theme = useTheme();
-	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 	// Keep the last alias rendered while the close transition runs.
 	const [shown, setShown] = useState<AliasDto | null>(alias);
 	if (alias && alias !== shown) {
@@ -51,18 +48,11 @@ export function AliasDetailDialog({ alias, onClose }: AliasDetailDialogProps) {
 	const current = alias ?? shown;
 
 	return (
-		<Dialog
-			open={!!alias}
-			onClose={onClose}
-			aria-labelledby={titleId}
-			fullWidth
-			maxWidth="sm"
-			fullScreen={fullScreen}
-		>
+		<ResponsiveDialog open={!!alias} onClose={onClose} aria-labelledby={titleId} maxWidth="sm">
 			{current ? (
 				<AliasDetailBody key={current.id} alias={current} titleId={titleId} onClose={onClose} />
 			) : undefined}
-		</Dialog>
+		</ResponsiveDialog>
 	);
 }
 
@@ -178,13 +168,18 @@ function AliasDetailBody({
 		<>
 			{/* Copy sits beside the heading, not inside it, so the heading and the dialog's
 			    accessible name are just the address. */}
+			{/* DialogTitle defaults to `flex: 0 0 auto`; it must shrink or a long address pushes
+			    the Copy button out of the dialog. */}
 			<Stack direction="row" sx={{ alignItems: "center", pr: 2 }}>
-				<DialogTitle id={titleId} sx={{ overflowWrap: "anywhere", pr: 0.5, minWidth: 0 }}>
-					{alias.address}
+				<DialogTitle
+					id={titleId}
+					sx={{ overflowWrap: "anywhere", pr: 0.5, minWidth: 0, flex: "1 1 auto" }}
+				>
+					<EmailAddress address={alias.address} />
 				</DialogTitle>
 				<CopyAddressButton address={alias.address} />
 			</Stack>
-			<form onSubmit={onSubmit} noValidate>
+			<DialogForm onSubmit={onSubmit} noValidate>
 				<DialogContent dividers>
 					<Stack spacing={2.5}>
 						{alias.isMissingAtProvider ? (
@@ -335,10 +330,14 @@ function AliasDetailBody({
 						</Button>
 					</Stack>
 				</DialogActions>
-			</form>
+			</DialogForm>
 			<ConfirmDialog
 				open={confirmOpen}
-				title={`Delete ${alias.address}?`}
+				title={
+					<>
+						Delete <EmailAddress address={alias.address} />?
+					</>
+				}
 				confirmLabel="Delete"
 				destructive
 				busy={deleting}

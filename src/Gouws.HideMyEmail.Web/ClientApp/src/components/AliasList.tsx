@@ -18,6 +18,7 @@ import { formatDate } from "../utils/format";
 import { MissingAtProviderChip, SourceChip } from "./AliasChips";
 import { AliasEnabledSwitch } from "./AliasEnabledSwitch";
 import { CopyAddressButton } from "./CopyAddressButton";
+import { EmailAddress } from "./EmailAddress";
 
 export interface AliasListProps {
 	aliases: AliasDto[];
@@ -47,7 +48,7 @@ function AddressLine({ alias }: { alias: AliasDto }) {
 				component="span"
 				sx={{ fontWeight: 600, overflowWrap: "anywhere", fontFamily: "inherit" }}
 			>
-				{alias.address}
+				<EmailAddress address={alias.address} />
 			</Typography>
 			<CopyAddressButton address={alias.address} />
 		</Stack>

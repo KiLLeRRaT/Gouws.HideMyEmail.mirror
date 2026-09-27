@@ -16,6 +16,9 @@ export function PasswordField(props: Omit<TextFieldProps, "type">) {
 			type={visible ? "text" : "password"}
 			slotProps={{
 				...props.slotProps,
+				// Also applies while "Show password" turns it into a text field: iOS would otherwise
+				// capitalise and autocorrect what you type.
+				htmlInput: { autoCapitalize: "none", autoCorrect: "off", spellCheck: false },
 				input: {
 					endAdornment: (
 						<InputAdornment position="end">

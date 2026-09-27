@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Alert, { type AlertColor } from "@mui/material/Alert";
 import Snackbar from "@mui/material/Snackbar";
 import { NotificationContext } from "../hooks/useNotify";
+import { EmailAddress } from "./EmailAddress";
 
 interface Notice {
 	key: number;
@@ -43,9 +44,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 						onClose={() => setOpen(false)}
 						severity={notice.severity}
 						variant="filled"
-						sx={{ width: "100%" }}
+						// Messages often carry a long address; let it wrap instead of clipping.
+						sx={{ width: "100%", "& .MuiAlert-message": { minWidth: 0, overflowWrap: "anywhere" } }}
 					>
-						{notice.message}
+						{/* Messages often name an address; this lets it wrap at "." / "@". */}
+						<EmailAddress address={notice.message} />
 					</Alert>
 				) : undefined}
 			</Snackbar>

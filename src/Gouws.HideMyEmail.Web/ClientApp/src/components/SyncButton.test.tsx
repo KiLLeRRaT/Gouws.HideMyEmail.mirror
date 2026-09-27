@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { makeAlias } from "../testUtils/fixtures";
 import { problem } from "../testUtils/mockApi";
+import { emulatePhoneViewport } from "../testUtils/phoneViewport";
 import { renderApp, setupApi } from "../testUtils/renderApp";
 
 describe("sync from provider", () => {
@@ -46,6 +47,33 @@ describe("sync from provider", () => {
 
 		await user.click(dialog.getByRole("button", { name: "Close" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+	});
+
+	it("is icon-only on a phone but keeps its accessible name, and still runs the sync", async () => {
+		const restore = emulatePhoneViewport();
+		try {
+			const api = setupApi({ aliases: [makeAlias({ id: 1 })] });
+			api.on("POST", "/api/sync", {
+				body: {
+					imported: 0,
+					updated: 0,
+					unchanged: 1,
+					skipped: 0,
+					missingAtProvider: 0,
+					errors: []
+				}
+			});
+			const { user } = renderApp("/");
+			await screen.findByTestId("alias-row-1");
+
+			const sync = screen.getByRole("button", { name: "Sync from provider" });
+			expect(sync).not.toHaveTextContent(/\S/);
+			await user.click(sync);
+			expect(await screen.findByRole("dialog", { name: "Sync complete" })).toBeInTheDocument();
+			expect(api.calls("POST", "/api/sync")).toHaveLength(1);
+		} finally {
+			restore();
+		}
 	});
 
 	it("shows the provider error for a 502 and lets the admin retry", async () => {

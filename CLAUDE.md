@@ -1,0 +1,64 @@
+# Gouws.HideMyEmail
+
+Self-hosted "Hide My Email" alias manager: .NET 10 API + React SPA, with Cloudflare Email Routing
+as the provider. Read `docs/architecture/overview.md` before changing anything structural. It is
+the spec and API contract. Keep it up to date when behaviour changes.
+
+## Layout
+- `src/Gouws.HideMyEmail.slnx`
+- `src/Gouws.HideMyEmail.Web/`: API + SPA host (Identity, EF Core SQLite, `EmailRouting/` providers)
+- `src/Gouws.HideMyEmail.Web/ClientApp/`: React 19 + MUI 7, webpack, Jest, Playwright (`e2e/`)
+- `src/Gouws.HideMyEmail.Web.Tests/`: xUnit, unit + WebApplicationFactory integration
+- `Dockerfile`, `docker-compose.yml`, `.env.example`: PROD container
+
+## Commands
+| What | Command |
+|---|---|
+| Build | `dotnet build src/Gouws.HideMyEmail.slnx -m:1` |
+| Backend tests | `dotnet test src/Gouws.HideMyEmail.slnx -m:1` |
+| Frontend tests | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp test -- --ci` |
+| Frontend gates | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp run <script>` for each of `typecheck`, `lint`, `format:check`, `build` |
+| E2E | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp run e2e` |
+| DEV run | `npm --prefix …/ClientApp start`, then `dotnet run --project src/Gouws.HideMyEmail.Web --launch-profile http` |
+
+Babel doesn't type-check, so always run `typecheck` as well as Jest.
+
+## DEV topology
+- Browse `http://hidemyemail.gouws.devlocal:5180`. Every request hits .NET, and non-`/api` paths
+  are proxied to webpack on `:3180`. Never browse `:3180` directly, and don't add a webpack
+  `/api` proxy.
+- Dev login `admin@example.test` / `Dev-Admin-Passw0rd!`. The Fake provider (`example.test`)
+  replaces Cloudflare in DEV. Delete `src/Gouws.HideMyEmail.Web/hidemyemail.db` to reset.
+- PROD: Docker, http `:8088`, behind Nginx Proxy Manager at `https://hidemyemail.example.org`. The
+  `/data` volume holds the DB and Data Protection keys.
+
+## Sandbox gotchas
+- Always pass `-m:1` to `dotnet build`/`test`. MSBuild worker nodes need named pipes, which the
+  sandbox denies.
+- Dev servers and `npm run e2e` must run **outside the sandbox**. It has its own network
+  namespace, so Chrome gets `ERR_CONNECTION_REFUSED`.
+- E2E starts its own servers on 5180/3180 with a throwaway DB, so ask before stopping dev
+  servers that are already running.
+- Playwright uses the system Chrome (`/usr/bin/google-chrome-stable`). Never run
+  `playwright install`.
+- Use `command npm install`. The user's `npm install` is wrapped by 1Password `op run`.
+- Don't run docker commands. The user runs them.
+
+## Rules
+- Public NuGet/npm packages only.
+- Schema changes go through EF Core migrations in `Data/Migrations` (generated with `dotnet ef`,
+  local tool in `src/.config`). They are applied automatically at startup. Never hand-write or
+  hand-edit them.
+- New email service: implement `IEmailRoutingProvider` + an options class, and register with
+  `AddEmailRoutingProvider<,>`. Nothing else should change.
+- Provider first, then DB. Compensating delete on DB failure. Sync never deletes local rows.
+- Security invariants, each covered by tests. Keep them:
+  - other users' aliases return 404
+  - admin-only endpoints are users and sync
+  - non-admins forward only to their own email, and can't use reserved local parts
+  - unsafe `/api` methods require `X-Requested-With: fetch` (`client.ts` sends it)
+  - Production uses a CSP with no inline scripts or eval
+- Mobile: dialogs go through `ResponsiveDialog`. Touch targets are ≥44px and inputs ≥16px.
+  `e2e/mobile.spec.ts` enforces this.
+- Style: C# uses tabs, 100 cols (`.editorconfig`). TS uses Prettier (`ClientApp/.prettierrc`).
+- Regression tests must be shown to fail (break the code, watch the failure, restore).

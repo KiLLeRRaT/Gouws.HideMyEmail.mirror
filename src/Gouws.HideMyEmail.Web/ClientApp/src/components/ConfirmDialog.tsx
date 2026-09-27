@@ -1,15 +1,15 @@
 import { useId, type ReactNode } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
+import { ResponsiveDialog } from "./ResponsiveDialog";
 
 export interface ConfirmDialogProps {
 	open: boolean;
-	title: string;
+	title: ReactNode;
 	children: ReactNode;
 	confirmLabel: string;
 	onConfirm: () => void;
@@ -35,15 +35,16 @@ export function ConfirmDialog({
 	const descriptionId = useId();
 
 	return (
-		<Dialog
+		<ResponsiveDialog
 			open={open}
 			onClose={busy ? undefined : onCancel}
 			aria-labelledby={titleId}
 			aria-describedby={descriptionId}
 			maxWidth="xs"
-			fullWidth
 		>
-			<DialogTitle id={titleId}>{title}</DialogTitle>
+			<DialogTitle id={titleId} sx={{ overflowWrap: "anywhere" }}>
+				{title}
+			</DialogTitle>
 			<DialogContent>
 				<DialogContentText id={descriptionId} component="div">
 					{children}
@@ -67,6 +68,6 @@ export function ConfirmDialog({
 					{busy ? `${confirmLabel}…` : confirmLabel}
 				</Button>
 			</DialogActions>
-		</Dialog>
+		</ResponsiveDialog>
 	);
 }

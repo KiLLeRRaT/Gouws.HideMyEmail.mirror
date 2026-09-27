@@ -2,7 +2,6 @@ import { useEffect, useId, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -13,8 +12,6 @@ import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { useTheme } from "@mui/material/styles";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -36,6 +33,7 @@ import { selectFieldProps, textFieldProps } from "../utils/fieldProps";
 import { createAliasSchema, type CreateAliasForm } from "../validations/Schemas";
 import { DestinationSelect } from "./DestinationSelect";
 import { FormErrorAlert } from "./FormErrorAlert";
+import { DialogForm, ResponsiveDialog } from "./ResponsiveDialog";
 
 export interface CreateAliasDialogProps {
 	open: boolean;
@@ -59,20 +57,11 @@ function flattenTargets(providers: ProviderDto[]): Target[] {
 
 export function CreateAliasDialog({ open, onClose, onCreated }: CreateAliasDialogProps) {
 	const titleId = useId();
-	const theme = useTheme();
-	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 	return (
-		<Dialog
-			open={open}
-			onClose={onClose}
-			aria-labelledby={titleId}
-			fullWidth
-			maxWidth="sm"
-			fullScreen={fullScreen}
-		>
+		<ResponsiveDialog open={open} onClose={onClose} aria-labelledby={titleId} maxWidth="sm">
 			<DialogTitle id={titleId}>Create new address</DialogTitle>
 			<CreateAliasBody onClose={onClose} onCreated={onCreated} />
-		</Dialog>
+		</ResponsiveDialog>
 	);
 }
 
@@ -251,7 +240,7 @@ function CreateAliasFormBody({
 		: "Lower-case letters, numbers, dots, hyphens and underscores. Leave blank to have one generated.";
 
 	return (
-		<form onSubmit={onSubmit} noValidate>
+		<DialogForm onSubmit={onSubmit} noValidate>
 			<DialogContent dividers>
 				<Stack spacing={2.5}>
 					<FormErrorAlert messages={formErrors} />
@@ -292,7 +281,13 @@ function CreateAliasFormBody({
 								fullWidth
 								autoComplete="off"
 								slotProps={{
-									htmlInput: { spellCheck: false, autoCapitalize: "none" },
+									// Email keyboard (has "." and "-"); no iOS auto-capitalise/correct.
+									htmlInput: {
+										spellCheck: false,
+										autoCapitalize: "none",
+										autoCorrect: "off",
+										inputMode: "email"
+									},
 									input: {
 										endAdornment: (
 											<InputAdornment position="end">
@@ -406,6 +401,6 @@ function CreateAliasFormBody({
 					{isSubmitting ? "Creating…" : "Create address"}
 				</Button>
 			</DialogActions>
-		</form>
+		</DialogForm>
 	);
 }

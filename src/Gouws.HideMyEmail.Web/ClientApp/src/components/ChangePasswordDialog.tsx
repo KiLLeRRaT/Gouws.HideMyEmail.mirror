@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -18,6 +17,7 @@ import {
 } from "../validations/Schemas";
 import { FormErrorAlert } from "./FormErrorAlert";
 import { PasswordField } from "./PasswordField";
+import { DialogForm, ResponsiveDialog } from "./ResponsiveDialog";
 
 export interface ChangePasswordDialogProps {
 	open: boolean;
@@ -27,10 +27,10 @@ export interface ChangePasswordDialogProps {
 export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
 	const titleId = useId();
 	return (
-		<Dialog open={open} onClose={onClose} aria-labelledby={titleId} maxWidth="xs" fullWidth>
+		<ResponsiveDialog open={open} onClose={onClose} aria-labelledby={titleId} maxWidth="xs">
 			<DialogTitle id={titleId}>Change password</DialogTitle>
 			<ChangePasswordFormBody onClose={onClose} />
-		</Dialog>
+		</ResponsiveDialog>
 	);
 }
 
@@ -64,7 +64,7 @@ function ChangePasswordFormBody({ onClose }: { onClose: () => void }) {
 	});
 
 	return (
-		<form onSubmit={onSubmit} noValidate>
+		<DialogForm onSubmit={onSubmit} noValidate>
 			<DialogContent>
 				<Stack spacing={2}>
 					<FormErrorAlert messages={formErrors} />
@@ -122,6 +122,6 @@ function ChangePasswordFormBody({ onClose }: { onClose: () => void }) {
 					{isSubmitting ? "Saving…" : "Change password"}
 				</Button>
 			</DialogActions>
-		</form>
+		</DialogForm>
 	);
 }

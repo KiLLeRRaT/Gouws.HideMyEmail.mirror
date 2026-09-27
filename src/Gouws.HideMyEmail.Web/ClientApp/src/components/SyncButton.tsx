@@ -3,10 +3,10 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import IconButton from "@mui/material/IconButton";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import SyncIcon from "@mui/icons-material/Sync";
@@ -14,7 +14,9 @@ import { isApiError } from "../api/client";
 import { syncApi } from "../api/endpoints";
 import { errorMessage } from "../api/problem";
 import { useRefreshAliases } from "../hooks/useApiData";
+import { useCompactLayout } from "../hooks/useCompactLayout";
 import type { SyncResultDto } from "../models/api";
+import { ResponsiveDialog } from "./ResponsiveDialog";
 
 type SyncState =
 	| { status: "idle" }
@@ -33,6 +35,7 @@ const summaryRows: { key: keyof Omit<SyncResultDto, "errors">; label: string }[]
 /** Admin-only: pull rules from every enabled provider, then show what changed. */
 export function SyncButton() {
 	const titleId = useId();
+	const compact = useCompactLayout();
 	const refreshAliases = useRefreshAliases();
 	const [state, setState] = useState<SyncState>({ status: "idle" });
 
@@ -54,20 +57,31 @@ export function SyncButton() {
 
 	return (
 		<>
-			<Button
-				variant="outlined"
-				startIcon={<SyncIcon />}
-				onClick={() => void run()}
-				disabled={running}
-			>
-				Sync from provider
-			</Button>
-			<Dialog
+			{compact ? (
+				// Icon-only beside the page heading on phones; the label stays the accessible name.
+				<IconButton
+					color="primary"
+					aria-label="Sync from provider"
+					onClick={() => void run()}
+					disabled={running}
+				>
+					<SyncIcon />
+				</IconButton>
+			) : (
+				<Button
+					variant="outlined"
+					startIcon={<SyncIcon />}
+					onClick={() => void run()}
+					disabled={running}
+				>
+					Sync from provider
+				</Button>
+			)}
+			<ResponsiveDialog
 				open={state.status !== "idle"}
 				onClose={running ? undefined : () => setState({ status: "idle" })}
 				aria-labelledby={titleId}
 				maxWidth="xs"
-				fullWidth
 			>
 				<DialogTitle id={titleId}>
 					{running ? "Syncing…" : state.status === "failed" ? "Sync failed" : "Sync complete"}
@@ -100,7 +114,7 @@ export function SyncButton() {
 						Close
 					</Button>
 				</DialogActions>
-			</Dialog>
+			</ResponsiveDialog>
 		</>
 	);
 }

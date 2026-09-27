@@ -34,6 +34,13 @@ module.exports = (_env, argv) => {
 							plugins: [isDevelopment && require.resolve("react-refresh/babel")].filter(Boolean)
 						}
 					}
+				},
+				// Images `require`d by the HTML template (public/apple-touch-icon.png) are emitted
+				// into dist as-is under a content hash, so they are served and cacheable in PROD.
+				{
+					test: /\.png$/i,
+					type: "asset/resource",
+					generator: { filename: "[name].[contenthash:8][ext]" }
 				}
 			]
 		},

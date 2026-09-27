@@ -40,11 +40,31 @@ dev servers first. It uses `/usr/bin/google-chrome-stable` (override with `HME_E
 
 ## Cloudflare setup
 
-1. Enable Email Routing on the zone, and add + verify each destination inbox in Cloudflare.
-2. Create an API token with: *Zone → Email Routing Rules: Edit*, *Zone → Zone: Read*,
+Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a subdomain of the
+`example.org` zone.
+
+1. **Alias domain:** in Cloudflare → `example.org` → Email Routing → Settings → *Subdomains*, add
+   `mail.example.org` and let Cloudflare create its MX/SPF records.
+2. **Forward-to (destination) addresses:** add them in Cloudflare → Email Routing →
+   *Destination addresses*, and click the verification link Cloudflare emails to each one. There
+   is no screen for this in the app. It reads the list live from Cloudflare, and only verified
+   addresses can be picked. Add each user's login email here too, because a non-admin can only
+   forward to their own email.
+3. Create an API token with: *Zone → Email Routing Rules: Edit*, *Zone → Zone: Read*,
    *Account → Email Routing Addresses: Read*.
-3. Put the token, account id and zone id/domain in `.env` (see `.env.example`).
-4. Log in as admin and press **Sync from provider** to import existing routing rules.
+4. In `.env`:
+   ```
+   EmailRouting__Providers__Cloudflare__Enabled=true
+   EmailRouting__Providers__Cloudflare__ApiToken=<token>
+   EmailRouting__Providers__Cloudflare__AccountId=<account id>
+   EmailRouting__Providers__Cloudflare__Zones__0__ZoneId=<example.org zone id>
+   EmailRouting__Providers__Cloudflare__Zones__0__Domain=mail.example.org
+   EmailRouting__DefaultForwardTo=<your verified inbox>
+   ```
+   `Domain` is the alias domain, not the zone name. To offer more alias domains, add
+   `Zones__1__…` entries; several entries can share the same zone id.
+5. Log in as admin and press **Sync from provider** to import existing `@mail.example.org` rules.
+   Rules for other addresses in the zone (e.g. `@example.org`) are skipped and left alone.
 
 ## Deploy (PROD — Docker behind Nginx Proxy Manager)
 

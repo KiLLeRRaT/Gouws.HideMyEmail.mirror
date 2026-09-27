@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { adminUser, makeAlias, normalUser } from "../testUtils/fixtures";
 import { formFieldIssues } from "../testUtils/formFieldAudit";
 import { problem } from "../testUtils/mockApi";
+import { emulatePhoneViewport } from "../testUtils/phoneViewport";
 import { renderApp, setupApi } from "../testUtils/renderApp";
 
 const lastListQuery = (api: ReturnType<typeof setupApi>) =>
@@ -142,6 +143,47 @@ describe("aliases list", () => {
 			expect(within(list).getByRole("button", { name: "Edit phone.1@example.test" })).toBeVisible();
 		} finally {
 			window.matchMedia = original;
+		}
+	});
+});
+
+describe("phone layout", () => {
+	it("creates from a floating button into a full-screen dialog", async () => {
+		const restore = emulatePhoneViewport();
+		try {
+			setupApi({ aliases: [makeAlias({ id: 1 })] });
+			const { user } = renderApp("/");
+			await screen.findByTestId("alias-row-1");
+
+			// One Create control, and it's the FAB.
+			const create = screen.getByRole("button", { name: "Create new address" });
+			expect(create).toHaveClass("MuiFab-root");
+			await user.click(create);
+			const dialog = await screen.findByRole("dialog", { name: "Create new address" });
+			expect(dialog).toHaveClass("MuiDialog-paperFullScreen");
+		} finally {
+			restore();
+		}
+	});
+
+	it("folds the select filters behind a toggle that counts the active ones", async () => {
+		const restore = emulatePhoneViewport();
+		try {
+			setupApi({ aliases: [makeAlias({ id: 1 })] });
+			const { user } = renderApp("/?enabled=true&domain=example.test");
+			await screen.findByTestId("alias-row-1");
+
+			const search = screen.getByRole("search", { name: "Filter aliases" });
+			expect(within(search).getByRole("searchbox", { name: "Search" })).toBeInTheDocument();
+			const toggle = within(search).getByRole("button", { name: "Filters (2)" });
+			expect(toggle).toHaveAttribute("aria-expanded", "false");
+			await user.click(toggle);
+			expect(toggle).toHaveAttribute("aria-expanded", "true");
+			expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toContainElement(
+				within(search).getByRole("combobox", { name: "Status" })
+			);
+		} finally {
+			restore();
 		}
 	});
 });

@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -9,8 +8,6 @@ import FormHelperText from "@mui/material/FormHelperText";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { useTheme } from "@mui/material/styles";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { isApiError } from "../api/client";
@@ -19,7 +16,7 @@ import { applyServerErrors } from "../api/formErrors";
 import { useRefreshUsers } from "../hooks/useApiData";
 import { useNotify } from "../hooks/useNotify";
 import type { UpdateUserRequest, UserDto } from "../models/api";
-import { textFieldProps } from "../utils/fieldProps";
+import { emailHtmlInput, textFieldProps } from "../utils/fieldProps";
 import {
 	createUserSchema,
 	editUserSchema,
@@ -28,7 +25,9 @@ import {
 	type EditUserForm
 } from "../validations/Schemas";
 import { FormErrorAlert } from "./FormErrorAlert";
+import { EmailAddress } from "./EmailAddress";
 import { PasswordField } from "./PasswordField";
+import { DialogForm, ResponsiveDialog } from "./ResponsiveDialog";
 
 export type UserFormDialogMode = { kind: "create" } | { kind: "edit"; user: UserDto };
 
@@ -40,8 +39,6 @@ export interface UserFormDialogProps {
 
 export function UserFormDialog({ mode, onClose }: UserFormDialogProps) {
 	const titleId = useId();
-	const theme = useTheme();
-	const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 	// Keep the last mode rendered while the close transition runs.
 	const [shown, setShown] = useState<UserFormDialogMode | null>(mode);
 	if (mode && mode !== shown) {
@@ -50,22 +47,21 @@ export function UserFormDialog({ mode, onClose }: UserFormDialogProps) {
 	const current = mode ?? shown;
 
 	return (
-		<Dialog
-			open={!!mode}
-			onClose={onClose}
-			aria-labelledby={titleId}
-			fullWidth
-			maxWidth="xs"
-			fullScreen={fullScreen}
-		>
-			<DialogTitle id={titleId}>
-				{current?.kind === "edit" ? `Edit ${current.user.email}` : "Add user"}
+		<ResponsiveDialog open={!!mode} onClose={onClose} aria-labelledby={titleId} maxWidth="xs">
+			<DialogTitle id={titleId} sx={{ overflowWrap: "anywhere" }}>
+				{current?.kind === "edit" ? (
+					<>
+						Edit <EmailAddress address={current.user.email} />
+					</>
+				) : (
+					"Add user"
+				)}
 			</DialogTitle>
 			{current?.kind === "create" ? <CreateUserBody onClose={onClose} /> : undefined}
 			{current?.kind === "edit" ? (
 				<EditUserBody key={current.user.id} user={current.user} onClose={onClose} />
 			) : undefined}
-		</Dialog>
+		</ResponsiveDialog>
 	);
 }
 
@@ -166,7 +162,7 @@ function CreateUserBody({ onClose }: { onClose: () => void }) {
 	});
 
 	return (
-		<form onSubmit={onSubmit} noValidate>
+		<DialogForm onSubmit={onSubmit} noValidate>
 			<DialogContent dividers>
 				<Stack spacing={2.5}>
 					<FormErrorAlert messages={formErrors} />
@@ -186,6 +182,7 @@ function CreateUserBody({ onClose }: { onClose: () => void }) {
 								required
 								fullWidth
 								autoFocus
+								slotProps={{ htmlInput: emailHtmlInput }}
 							/>
 						)}
 					/>
@@ -223,7 +220,7 @@ function CreateUserBody({ onClose }: { onClose: () => void }) {
 				</Stack>
 			</DialogContent>
 			<Actions onClose={onClose} busy={isSubmitting} submitLabel="Add user" />
-		</form>
+		</DialogForm>
 	);
 }
 
@@ -281,7 +278,7 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 	});
 
 	return (
-		<form onSubmit={onSubmit} noValidate>
+		<DialogForm onSubmit={onSubmit} noValidate>
 			<DialogContent dividers>
 				<Stack spacing={2.5}>
 					<FormErrorAlert messages={formErrors} />
@@ -323,6 +320,6 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 				</Stack>
 			</DialogContent>
 			<Actions onClose={onClose} busy={isSubmitting} submitLabel="Save" />
-		</form>
+		</DialogForm>
 	);
 }

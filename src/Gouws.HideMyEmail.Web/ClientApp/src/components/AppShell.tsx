@@ -16,7 +16,14 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import AlternateEmailIcon from "@mui/icons-material/AlternateEmail";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth, useCurrentUser } from "../hooks/useAuth";
+import { safeInset } from "../utils/safeArea";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
+
+/** MUI's 16/24px Toolbar and Container gutters, widened to clear a landscape iPhone's notch. */
+const responsiveGutters = {
+	paddingLeft: { xs: safeInset("left", 16), sm: safeInset("left", 24) },
+	paddingRight: { xs: safeInset("right", 16), sm: safeInset("right", 24) }
+} as const;
 
 const navButtonSx = {
 	color: "text.secondary",
@@ -55,9 +62,14 @@ export function AppShell() {
 				position="sticky"
 				color="inherit"
 				elevation={0}
-				sx={{ borderBottom: 1, borderColor: "divider", bgcolor: "background.paper" }}
+				sx={{
+					borderBottom: 1,
+					borderColor: "divider",
+					bgcolor: "background.paper",
+					paddingTop: safeInset("top")
+				}}
 			>
-				<Toolbar sx={{ gap: 1 }}>
+				<Toolbar sx={{ gap: 1, ...responsiveGutters }}>
 					<AlternateEmailIcon color="primary" aria-hidden />
 					<Typography
 						component="div"
@@ -154,7 +166,7 @@ export function AppShell() {
 				id={mainId}
 				tabIndex={-1}
 				maxWidth="lg"
-				sx={{ py: { xs: 2, sm: 3 }, outline: "none" }}
+				sx={{ py: { xs: 2, sm: 3 }, outline: "none", ...responsiveGutters }}
 			>
 				<Outlet />
 			</Container>

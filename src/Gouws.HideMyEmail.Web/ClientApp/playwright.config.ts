@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 
 /**
  * E2E suite against the DEV topology: every request goes to .NET on :5180, which serves /api and
@@ -46,8 +46,21 @@ export default defineConfig({
 		{ name: "sync", testMatch: /sync\.spec\.ts/, dependencies: ["setup"] },
 		{
 			name: "chromium",
-			testIgnore: [/auth\.setup\.ts/, /sync\.spec\.ts/],
+			testIgnore: [/auth\.setup\.ts/, /sync\.spec\.ts/, /mobile\.spec\.ts/],
 			dependencies: ["sync"]
+		},
+		{
+			// iPhone 13 viewport (390x664 CSS px), DPR 3, isMobile, hasTouch and the iOS Safari
+			// user agent, but run in the system Chrome. LIMITATION: this is Chromium emulating a
+			// phone, not WebKit (Playwright's WebKit can't be downloaded here). It proves layout,
+			// touch targets, tap handling and full-screen dialogs; it can't show iOS-only behaviour
+			// such as focus-zoom on <16px inputs, the on-screen keyboard over the visual viewport,
+			// or real safe-area insets (env() is 0 in emulation). Those are covered by unit tests
+			// (ResponsiveDialog) and computed-style assertions (font-size) instead.
+			name: "mobile",
+			testMatch: /mobile\.spec\.ts/,
+			dependencies: ["sync"],
+			use: { ...devices["iPhone 13"], browserName: "chromium" }
 		}
 	],
 	webServer: [
