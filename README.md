@@ -50,8 +50,12 @@ Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a su
    is no screen for this in the app. It reads the list live from Cloudflare, and only verified
    addresses can be picked. Add each user's login email here too, because a non-admin can only
    forward to their own email.
-3. Create an API token with: *Zone → Email Routing Rules: Edit*, *Zone → Zone: Read*,
-   *Account → Email Routing Addresses: Read*.
+3. Create an API token (My Profile → API Tokens → Create Token → Custom token) with:
+   - *Zone → Email Routing Rules → Edit*
+   - *Zone → Zone → Read*
+   - *Account → Email Routing Addresses → Read*
+
+   Zone resources: *Specific zone → example.org*. Account resources: your account.
 4. In `.env`:
    ```
    EmailRouting__Providers__Cloudflare__Enabled=true
@@ -60,7 +64,13 @@ Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a su
    EmailRouting__Providers__Cloudflare__Zones__0__ZoneId=<example.org zone id>
    EmailRouting__Providers__Cloudflare__Zones__0__Domain=mail.example.org
    EmailRouting__DefaultForwardTo=<your verified inbox>
+   EmailRouting__Providers__Cloudflare__Destinations__0=<verified inbox 1>
+   EmailRouting__Providers__Cloudflare__Destinations__1=<verified inbox 2>
    ```
+   `Destinations` is optional; leave it out to read the verified addresses live from Cloudflare.
+   Set it only if the token lacks *Email Routing Addresses → Read*, which shows up as a 403 on the
+   Forward to list. The app then uses the list instead of that API, so keep it in step with
+   Cloudflare.
    `Domain` is the alias domain, not the zone name. To offer more alias domains, add
    `Zones__1__…` entries; several entries can share the same zone id.
 5. Log in as admin and press **Sync from provider** to import existing `@mail.example.org` rules.

@@ -1,3 +1,5 @@
+using System.Net.Mail;
+
 namespace Gouws.HideMyEmail.Web.EmailRouting.Cloudflare;
 
 /// <summary><c>EmailRouting:Providers:Cloudflare</c> settings.</summary>
@@ -10,6 +12,9 @@ public sealed class CloudflareOptions : EmailRoutingProviderOptions
 	public string AccountId { get; set; } = string.Empty;
 
 	public List<CloudflareZone> Zones { get; set; } = [];
+
+	/// <summary>Verified forward-to addresses; when set, the addresses API is not called.</summary>
+	public List<string> Destinations { get; set; } = [];
 
 	public string BaseUrl { get; set; } = "https://api.cloudflare.com/client/v4/";
 
@@ -43,6 +48,22 @@ public sealed class CloudflareOptions : EmailRoutingProviderOptions
 				yield return $"Zones[{i}] needs both ZoneId and Domain.";
 			}
 		}
+
+		for (var i = 0; i < Destinations.Count; i++)
+		{
+			if (!IsEmail(Destinations[i]))
+			{
+				yield return $"Destinations[{i}] '{Destinations[i]}' is not an email address.";
+			}
+		}
+	}
+
+	private static bool IsEmail(string? value)
+	{
+		var trimmed = value?.Trim();
+		return !string.IsNullOrEmpty(trimmed)
+			&& MailAddress.TryCreate(trimmed, out var address)
+			&& address.Address == trimmed;
 	}
 }
 

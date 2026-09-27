@@ -61,12 +61,12 @@ public interface IEmailRoutingProvider
 
 API base `https://api.cloudflare.com/client/v4`, `Authorization: Bearer <ApiToken>`.
 Token needs *Zone → Email Routing Rules: Edit*, *Zone → Zone: Read*, and
-*Account → Email Routing Addresses: Read*.
+*Account → Email Routing Addresses: Read* (only needed when `Destinations[]` isn't configured).
 
 | Operation      | Cloudflare call |
 |----------------|-----------------|
 | Domains        | configured `Zones[]` (`ZoneId` + `Domain`) |
-| Destinations   | `GET /accounts/{accountId}/email/routing/addresses` (paged) — `verified` non-null ⇒ verified |
+| Destinations   | configured `Destinations[]` if non-empty (treated as verified, no API call — the token then doesn't need *Email Routing Addresses*); otherwise `GET /accounts/{accountId}/email/routing/addresses` (paged) — `verified` non-null ⇒ verified |
 | List rules     | `GET /zones/{zoneId}/email/routing/rules?page&per_page` (paged until `result_info` exhausted) |
 | Create         | `POST /zones/{zoneId}/email/routing/rules` |
 | Update         | `PUT /zones/{zoneId}/email/routing/rules/{ruleId}` (full rule body) |

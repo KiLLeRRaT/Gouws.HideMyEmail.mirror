@@ -28,13 +28,24 @@ public class CloudflareEmailRoutingProviderTests
 	};
 
 	private static (CloudflareEmailRoutingProvider Provider, StubHttpMessageHandler Handler)
-		Create(Func<HttpRequestMessage, HttpResponseMessage> respond)
+		Create(Func<HttpRequestMessage, HttpResponseMessage> respond,
+			CloudflareOptions? options = null)
 	{
 		var handler = new StubHttpMessageHandler(respond);
-		var monitor = Mock.Of<IOptionsMonitor<CloudflareOptions>>(m => m.CurrentValue == Options);
+		var monitor = Mock.Of<IOptionsMonitor<CloudflareOptions>>(m =>
+			m.CurrentValue == (options ?? Options));
 		return (new CloudflareEmailRoutingProvider(new HttpClient(handler), monitor,
 			NullLogger<CloudflareEmailRoutingProvider>.Instance), handler);
 	}
+
+	private static CloudflareOptions CopyOptions() => new()
+	{
+		Enabled = Options.Enabled,
+		ApiToken = Options.ApiToken,
+		AccountId = Options.AccountId,
+		BaseUrl = Options.BaseUrl,
+		Zones = [.. Options.Zones],
+	};
 
 	private static string RuleJson(string id, string address, string forwardTo,
 		string name = "n", bool enabled = true) => $$"""
@@ -193,6 +204,45 @@ public class CloudflareEmailRoutingProviderTests
 		handler.Requests.Single().Uri.ToString().Should().Be(
 			"https://api.cloudflare.test/client/v4/accounts/acct-42/email/routing/addresses"
 			+ $"?page=1&per_page={CloudflareEmailRoutingProvider.PageSize}");
+	}
+
+	[Fact]
+	public async Task GetDestinations_ConfiguredList_ReturnsVerifiedWithoutCallingTheApi()
+	{
+		var options = CopyOptions();
+		options.Destinations = [" Me@Home.test ", "other@home.test", "me@home.test"];
+		var (provider, handler) = Create(_ => StubHttpMessageHandler.Json(Envelope("[]")),
+			options);
+
+		var destinations = await provider.GetDestinationsAsync(CancellationToken.None);
+
+		handler.Requests.Should().BeEmpty();
+		destinations.Should().Equal(
+			new RoutingDestination("me@home.test", true),
+			new RoutingDestination("other@home.test", true));
+	}
+
+	[Theory]
+	[InlineData("")]
+	[InlineData("not-an-email")]
+	[InlineData("a@")]
+	[InlineData("Me <me@home.test>")]
+	public void Validate_InvalidDestination_FailsWithIndexedMessage(string destination)
+	{
+		var options = CopyOptions();
+		options.Destinations = ["ok@home.test", destination];
+
+		options.Validate().Should().ContainSingle()
+			.Which.Should().StartWith("Destinations[1] ");
+	}
+
+	[Fact]
+	public void Validate_ValidDestinations_Passes()
+	{
+		var options = CopyOptions();
+		options.Destinations = ["ok@home.test", " Other@Home.Test "];
+
+		options.Validate().Should().BeEmpty();
 	}
 
 	[Fact]

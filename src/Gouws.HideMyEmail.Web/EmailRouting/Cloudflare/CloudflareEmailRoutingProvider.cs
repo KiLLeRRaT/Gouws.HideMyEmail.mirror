@@ -27,6 +27,15 @@ public sealed class CloudflareEmailRoutingProvider(
 
 	public async Task<IReadOnlyList<RoutingDestination>> GetDestinationsAsync(CancellationToken ct)
 	{
+		if (Options.Destinations.Count > 0)
+		{
+			return Options.Destinations
+				.Select(d => d.Trim().ToLowerInvariant())
+				.Distinct()
+				.Select(d => new RoutingDestination(d, true))
+				.ToList();
+		}
+
 		var path = $"accounts/{Uri.EscapeDataString(Options.AccountId)}/email/routing/addresses";
 		var addresses = await GetAllPagesAsync<CloudflareAddress>(path, ct);
 		return addresses
