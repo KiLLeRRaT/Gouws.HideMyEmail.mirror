@@ -61,6 +61,15 @@ export interface SyncResultDto {
 	errors: string[];
 }
 
+/** `GET /api/version`. `version` is SemVer ("1.0.0"); `informationalVersion` adds build metadata. */
+export interface VersionDto {
+	version: string;
+	informationalVersion: string;
+	/** ASP.NET Core environment name, e.g. "Development". */
+	environment: string;
+	isProduction: boolean;
+}
+
 export interface LoginRequest {
 	email: string;
 	password: string;

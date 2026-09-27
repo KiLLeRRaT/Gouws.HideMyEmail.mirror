@@ -1,5 +1,6 @@
 import useSWR, { useSWRConfig } from "swr";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
+import { apiRequest } from "../api/client";
 import { apiKeys, isAliasListKey } from "../api/endpoints";
 import type {
 	AliasDto,
@@ -7,8 +8,21 @@ import type {
 	DestinationDto,
 	ProviderDto,
 	SuggestionDto,
-	UserDto
+	UserDto,
+	VersionDto
 } from "../models/api";
+
+/**
+ * Authenticated, so mount it only inside the signed-in shell. Fetched once: the build can't change
+ * under a running tab, so focus/reconnect refetches would be wasted requests.
+ */
+export function useVersion() {
+	return useSWR<VersionDto>(apiKeys.version, {
+		revalidateOnFocus: false,
+		revalidateOnReconnect: false,
+		revalidateIfStale: false
+	});
+}
 
 export function useProviders() {
 	return useSWR<ProviderDto[]>(apiKeys.providers);
@@ -28,17 +42,29 @@ export function useUsers(enabled: boolean) {
 	return useSWR<UserDto[]>(enabled ? apiKeys.users : null);
 }
 
+let suggestionSessions = 0;
+const fetchSuggestion = ([url]: readonly [string, number]) => apiRequest<SuggestionDto>(url);
+
 /**
  * The server's suggested local part for a domain. Never revalidated automatically: the value
  * is random, so a focus refetch would silently replace what the user is looking at. Call
  * `mutate()` to regenerate.
+ *
+ * The cache key carries a per-mount session, so every mount fetches a new suggestion. A shared
+ * key would hand a reopened create dialog the suggestion it just used, which then fails with a
+ * 409. Within one mount the value stays cached, e.g. when switching domains back and forth.
  */
 export function useSuggestion(domain: string | null) {
-	return useSWR<SuggestionDto>(domain ? apiKeys.suggestion(domain) : null, {
-		revalidateOnFocus: false,
-		revalidateOnReconnect: false,
-		revalidateIfStale: false
-	});
+	const [session] = useState(() => ++suggestionSessions);
+	return useSWR<SuggestionDto, unknown, readonly [string, number] | null>(
+		domain ? [apiKeys.suggestion(domain), session] : null,
+		fetchSuggestion,
+		{
+			revalidateOnFocus: false,
+			revalidateOnReconnect: false,
+			revalidateIfStale: false
+		}
+	);
 }
 
 /** Revalidate every mounted alias list, whatever its filters. */

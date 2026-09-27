@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---- 1. Build the SPA ---------------------------------------------------------------------------
-FROM node:24 AS spa
+# Pinned to the dev machine's Node/npm (24.21.0 / npm 11.19.0) that writes package-lock.json;
+# bump together with .nvmrc, ClientApp/package.json "engines" and regenerate the lock.
+FROM node:24.21.0 AS spa
 WORKDIR /src/ClientApp
 COPY src/Gouws.HideMyEmail.Web/ClientApp/package.json \
 	src/Gouws.HideMyEmail.Web/ClientApp/package-lock.json ./
@@ -11,13 +13,19 @@ RUN npm run build
 
 # ---- 2. Publish the API -------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG GITVERSION_SEMVER=0.0.0
+ARG GITVERSION_INFORMATIONALVERSION=0.0.0
 WORKDIR /src
 COPY src/Directory.Build.props src/
 COPY src/Gouws.HideMyEmail.Web/Gouws.HideMyEmail.Web.csproj src/Gouws.HideMyEmail.Web/
-RUN dotnet restore src/Gouws.HideMyEmail.Web/Gouws.HideMyEmail.Web.csproj
+# .git is not in the build context, so GitVersion is off; the version comes from the build args.
+RUN dotnet restore src/Gouws.HideMyEmail.Web/Gouws.HideMyEmail.Web.csproj \
+	-p:DisableGitVersionTask=true
 COPY src/Gouws.HideMyEmail.Web/ src/Gouws.HideMyEmail.Web/
 RUN dotnet publish src/Gouws.HideMyEmail.Web/Gouws.HideMyEmail.Web.csproj \
-	--configuration Release --no-restore --output /app/publish -p:UseAppHost=false
+	--configuration Release --no-restore --output /app/publish -p:UseAppHost=false \
+	/p:DisableGitVersionTask=true /p:Version=${GITVERSION_SEMVER} \
+	/p:InformationalVersion=${GITVERSION_INFORMATIONALVERSION}
 
 # ---- 3. Runtime ---------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final

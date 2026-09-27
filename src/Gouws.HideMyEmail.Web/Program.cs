@@ -9,6 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHideMyEmail();
 
 var app = builder.Build();
+app.Logger.LogInformation("Gouws.HideMyEmail {InformationalVersion} starting",
+	AppVersion.InformationalVersion);
 await app.InitialiseDatabaseAsync();
 app.UseHideMyEmailPipeline();
 await app.RunAsync();

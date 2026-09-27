@@ -2,9 +2,9 @@ import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { AppProviders } from "../AppProviders";
-import type { AliasDto, UserDto } from "../models/api";
+import type { AliasDto, UserDto, VersionDto } from "../models/api";
 import { AppRoutes } from "../Routes";
-import { adminUser, destinations, providers } from "./fixtures";
+import { adminUser, destinations, devVersion, providers } from "./fixtures";
 import { installMockApi, problem, type MockApi } from "./mockApi";
 
 export interface SetupOptions {
@@ -12,13 +12,20 @@ export interface SetupOptions {
 	user?: UserDto | null;
 	aliases?: AliasDto[];
 	users?: UserDto[];
+	version?: VersionDto;
 }
 
 /** Install a mock backend with sensible defaults. Override routes with `api.on(...)`. */
-export function setupApi({ user = adminUser, aliases = [], users }: SetupOptions = {}): MockApi {
+export function setupApi({
+	user = adminUser,
+	aliases = [],
+	users,
+	version = devVersion
+}: SetupOptions = {}): MockApi {
 	const api = installMockApi();
 	api
 		.on("GET", "/api/auth/me", () => (user ? { body: user } : problem(401, "Unauthorized")))
+		.on("GET", "/api/version", { body: version })
 		.on("GET", "/api/providers", { body: providers })
 		.on("GET", "/api/destinations", { body: destinations })
 		.on("GET", "/api/aliases", { body: aliases })

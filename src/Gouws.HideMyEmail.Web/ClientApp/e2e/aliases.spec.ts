@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SEEDED_ALIASES, adminState, listAliases, uniqueLocalPart } from "./support/env";
+import {
+	CSRF_HEADERS,
+	SEEDED_ALIASES,
+	adminState,
+	listAliases,
+	uniqueLocalPart
+} from "./support/env";
 
 test.use({ storageState: adminState() });
 
@@ -81,6 +87,46 @@ test.describe("create address dialog", () => {
 			dialog.getByText("That address already exists. Choose another or regenerate.")
 		).toBeVisible();
 		await expect(dialog).toBeVisible();
+	});
+
+	test("creates two suggested addresses in a row without reloading", async ({ page }) => {
+		const created: string[] = [];
+		const { dialog, address } = await openCreateDialog(page);
+		const pattern = /^[a-z0-9._-]{3,64}$/;
+
+		for (const label of ["E2E back-to-back 1", "E2E back-to-back 2"]) {
+			if (created.length > 0) {
+				// Reopen on the same page: the form must be fresh, with a new suggestion.
+				await page.getByRole("button", { name: "Create new address" }).click();
+				await expect(address).toHaveValue(pattern);
+				await expect(address).not.toHaveValue(created[0] as string);
+				await expect(dialog.getByRole("textbox", { name: "Label" })).toHaveValue("");
+				await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue("");
+			}
+			const localPart = await address.inputValue();
+			await dialog.getByRole("textbox", { name: "Label" }).fill(label);
+			const [response] = await Promise.all([
+				page.waitForResponse(
+					(r) => r.request().method() === "POST" && r.url().endsWith("/api/aliases")
+				),
+				dialog.getByRole("button", { name: "Create address" }).click()
+			]);
+			expect(response.status()).toBe(201);
+			await expect(dialog).toBeHidden();
+			await expect(snackbar(page, `Created ${localPart}@example.test.`)).toBeVisible();
+			created.push(localPart);
+		}
+
+		expect(created[1]).not.toBe(created[0]);
+		const all = await listAliases(page.request);
+		for (const localPart of created) {
+			const alias = all.find((a) => a.address === `${localPart}@example.test`);
+			expect(alias, `${localPart} should exist`).toBeDefined();
+			const removed = await page.request.delete(`/api/aliases/${alias?.id}`, {
+				headers: CSRF_HEADERS
+			});
+			expect(removed.status()).toBe(204);
+		}
 	});
 });
 

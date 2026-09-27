@@ -1,7 +1,15 @@
+# Local build/run. ./data is a bind mount and must be writable by the container's non-root user
+# (UID 1654, the aspnet image's $APP_UID). One-time, in the repo root:
+#   sudo mkdir -p data && sudo chown 1654:1654 data
 services:
   hidemyemail:
-    build: .
-    image: gouws/hidemyemail:latest
+    image: gouws.hidemyemail:${GITVERSION_SEMVER:-0.0.0}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GITVERSION_SEMVER: ${GITVERSION_SEMVER:-0.0.0}
+        GITVERSION_INFORMATIONALVERSION: ${GITVERSION_INFORMATIONALVERSION:-0.0.0}
     container_name: hidemyemail
     restart: unless-stopped
     ports:
@@ -9,7 +17,4 @@ services:
     env_file:
       - .env
     volumes:
-      - hidemyemail-data:/data
-
-volumes:
-  hidemyemail-data:
+      - ./data:/data

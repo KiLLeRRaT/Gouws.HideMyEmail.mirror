@@ -167,6 +167,7 @@ Schema changes are EF Core code-first migrations (`Data/Migrations`), applied by
 | `PATCH /api/aliases/{id}`           | `{ label?, note?, isEnabled?, forwardTo? }` | `200 AliasDto` · `403` · `404` · `502` |
 | `DELETE /api/aliases/{id}`          | — | `204` · `404` · `502` |
 | `POST /api/sync` *(Admin)*          | `{ provider?, domain? }` | `200 SyncResultDto` · `502` |
+| `GET  /api/version`                 | — | `200 { version, informationalVersion, environment, isProduction }` · `401` |
 
 `UserDto`: `id, email, displayName, roles: string[], isAdmin, createdUtc, aliasCount`.
 
@@ -229,7 +230,11 @@ to `127.0.0.1` via `/etc/hosts`. `AllowedHosts`: `hidemyemail.gouws.devlocal;hid
   `mcr.microsoft.com/dotnet/sdk:10.0` publishes, then `mcr.microsoft.com/dotnet/aspnet:10.0` runs.
   The runtime image uses a non-root user, `ASPNETCORE_HTTP_PORTS=8088`, `EXPOSE 8088`,
   `VOLUME /data`, and `ASPNETCORE_ENVIRONMENT=Production`.
-- `docker-compose.yml` maps `8088:8088`, mounts a named volume on `/data`, and supplies secrets
-  through an `.env` file (git-ignored; `.env.example` committed).
-- `.dockerignore` excludes bin/obj/node_modules/dist/*.db/.git.
+- `docker-compose.yml` maps `8088:8088`, bind-mounts `./data` on `/data` (must be owned by UID
+  1654), and supplies secrets through an `.env` file (git-ignored; `.env.example` committed).
+  `docs/deploy/server.docker-compose.yml` is the server copy (pulls `:latest`, no build).
+- Image `gouws.hidemyemail`, tagged with the GitVersion SemVer
+  and `latest` by `docker-compose-build.sh`. `.git` is not in the build context, so the version is
+  passed in as build args and GitVersion is disabled inside the image build.
+- `.dockerignore` excludes bin/obj/node_modules/dist/data/*.db/.git.
 - Migrations run at container start. Back up `/data` before upgrading an image.

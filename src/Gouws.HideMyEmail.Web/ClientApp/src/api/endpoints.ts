@@ -19,6 +19,7 @@ export const apiKeys = {
 	me: "/api/auth/me",
 	providers: "/api/providers",
 	users: "/api/users",
+	version: "/api/version",
 	destinations: (provider: string) => withQuery("/api/destinations", { provider }),
 	aliases: (query: AliasQuery = {}) =>
 		withQuery("/api/aliases", {

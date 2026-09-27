@@ -5,6 +5,7 @@
 .idea
 .claude
 docs
+data
 **/bin/
 **/obj/
 **/node_modules/

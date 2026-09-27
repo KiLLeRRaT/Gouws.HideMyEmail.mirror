@@ -1,4 +1,11 @@
-import type { AliasDto, DestinationDto, ProviderDto, UserDto } from "../models/api";
+import type { AliasDto, DestinationDto, ProviderDto, UserDto, VersionDto } from "../models/api";
+
+export const devVersion: VersionDto = {
+	version: "1.0.0",
+	informationalVersion: "1.0.0+Branch.master.Sha.abc",
+	environment: "Development",
+	isProduction: false
+};
 
 export const adminUser: UserDto = {
 	id: "u-admin",

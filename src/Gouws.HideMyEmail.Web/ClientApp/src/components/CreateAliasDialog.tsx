@@ -57,10 +57,17 @@ function flattenTargets(providers: ProviderDto[]): Target[] {
 
 export function CreateAliasDialog({ open, onClose, onCreated }: CreateAliasDialogProps) {
 	const titleId = useId();
+	// Each open is a new session: the body remounts, so the form, the "edited" flag and the
+	// suggestion all start fresh. Counted here rather than relying on MUI unmounting closed
+	// content, which it doesn't do if the dialog reopens during its exit transition.
+	const [opens, setOpens] = useState({ open, count: 0 });
+	if (opens.open !== open) {
+		setOpens({ open, count: open ? opens.count + 1 : opens.count });
+	}
 	return (
 		<ResponsiveDialog open={open} onClose={onClose} aria-labelledby={titleId} maxWidth="sm">
 			<DialogTitle id={titleId}>Create new address</DialogTitle>
-			<CreateAliasBody onClose={onClose} onCreated={onCreated} />
+			<CreateAliasBody key={opens.count} onClose={onClose} onCreated={onCreated} />
 		</ResponsiveDialog>
 	);
 }

@@ -9,7 +9,10 @@ the spec and API contract. Keep it up to date when behaviour changes.
 - `src/Gouws.HideMyEmail.Web/`: API + SPA host (Identity, EF Core SQLite, `EmailRouting/` providers)
 - `src/Gouws.HideMyEmail.Web/ClientApp/`: React 19 + MUI 7, webpack, Jest, Playwright (`e2e/`)
 - `src/Gouws.HideMyEmail.Web.Tests/`: xUnit, unit + WebApplicationFactory integration
-- `Dockerfile`, `docker-compose.yml`, `.env.example`: PROD container
+- `Dockerfile`, `docker-compose.yml`, `.env.example`: PROD container (local build/run)
+- `docker-compose-build.sh`, `docker-push-to-prod.sh`: versioned image build/push/deploy
+- `docs/deploy/server.docker-compose.yml`: server compose file
+- `GitVersion.yml` + `GitVersion.MsBuild` (`src/Directory.Build.props`): versioning
 
 ## Commands
 | What | Command |
@@ -20,8 +23,17 @@ the spec and API contract. Keep it up to date when behaviour changes.
 | Frontend gates | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp run <script>` for each of `typecheck`, `lint`, `format:check`, `build` |
 | E2E | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp run e2e` |
 | DEV run | `npm --prefix …/ClientApp start`, then `dotnet run --project src/Gouws.HideMyEmail.Web --launch-profile http` |
+| Image build (user runs) | `./docker-compose-build.sh` (prompts to push/start) |
+| Build + push + deploy (user runs) | `./docker-push-to-prod.sh` |
+
+Agents' shells default to an older nvm Node, so plain `npm` is the wrong version. Run `nvm use`
+in the user's terminal, or call the binaries by path:
+`~/.nvm/versions/node/v24.21.0/bin/node ~/.nvm/versions/node/v24.21.0/lib/node_modules/npm/bin/npm-cli.js <args>`.
 
 Babel doesn't type-check, so always run `typecheck` as well as Jest.
+
+`dotnet build` needs at least one git commit (GitVersion). Without one, or wherever GitVersion
+fails, pass `-p:DisableGitVersionTask=true`.
 
 ## DEV topology
 - Browse `http://hidemyemail.gouws.devlocal:5180`. Every request hits .NET, and non-`/api` paths
@@ -30,7 +42,7 @@ Babel doesn't type-check, so always run `typecheck` as well as Jest.
 - Dev login `admin@example.test` / `Dev-Admin-Passw0rd!`. The Fake provider (`example.test`)
   replaces Cloudflare in DEV. Delete `src/Gouws.HideMyEmail.Web/hidemyemail.db` to reset.
 - PROD: Docker, http `:8088`, behind Nginx Proxy Manager at `https://hidemyemail.example.org`. The
-  `/data` volume holds the DB and Data Protection keys.
+  `./data` bind mount on `/data` (owned by UID 1654) holds the DB and Data Protection keys.
 
 ## Sandbox gotchas
 - Always pass `-m:1` to `dotnet build`/`test`. MSBuild worker nodes need named pipes, which the
@@ -62,3 +74,6 @@ Babel doesn't type-check, so always run `typecheck` as well as Jest.
   `e2e/mobile.spec.ts` enforces this.
 - Style: C# uses tabs, 100 cols (`.editorconfig`). TS uses Prettier (`ClientApp/.prettierrc`).
 - Regression tests must be shown to fail (break the code, watch the failure, restore).
+- Node is pinned to 24.21.0 / npm 11.19.0: `.nvmrc` (`nvm use`), Dockerfile `node:24.21.0` and
+  `ClientApp/package.json` `engines` must match the npm that generated `package-lock.json`; a
+  different npm in the image makes `npm ci` reject the lock. Upgrade all of them together.

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { adminUser, makeAlias, normalUser } from "../testUtils/fixtures";
 import { formFieldIssues } from "../testUtils/formFieldAudit";
 import { problem } from "../testUtils/mockApi";
@@ -250,5 +250,104 @@ describe("create alias dialog", () => {
 			expect(screen.queryByRole("dialog", { name: "Create new address" })).not.toBeInTheDocument()
 		);
 		expect(await screen.findByText("Created brave.otter.101@example.test.")).toBeInTheDocument();
+	});
+
+	describe("reopening", () => {
+		/** A suggestion endpoint that returns a different local part on every call. */
+		function setupSequencedSuggestions() {
+			const api = setupApi({ users: [adminUser, normalUser] });
+			let n = 0;
+			api.on("GET", "/api/aliases/suggestion", () => {
+				n += 1;
+				return { body: { localPart: `fresh.pick.${n}`, address: "" } };
+			});
+			return api;
+		}
+
+		async function openFresh(user: ReturnType<typeof renderApp>["user"], expected: string) {
+			await user.click(await screen.findByRole("button", { name: "Create new address" }));
+			const element = await screen.findByRole("dialog", { name: "Create new address" });
+			const dialog = within(element);
+			const address = await dialog.findByRole("textbox", { name: "Address" });
+			await waitFor(() => expect(address).toHaveValue(expected));
+			return { dialog, element, address };
+		}
+
+		async function dirtyTheForm(
+			user: ReturnType<typeof renderApp>["user"],
+			dialog: ReturnType<typeof within>,
+			address: HTMLElement
+		) {
+			await user.clear(address);
+			await user.type(address, "typed.by.me");
+			await user.type(dialog.getByRole("textbox", { name: "Label" }), "Old label");
+			await user.type(dialog.getByRole("textbox", { name: "Note" }), "Old note");
+			await user.click(dialog.getByRole("combobox", { name: /owner/i }));
+			await user.click(await screen.findByRole("option", { name: /bob@example.test/ }));
+		}
+
+		async function expectFreshForm(dialog: ReturnType<typeof within>) {
+			expect(dialog.getByRole("textbox", { name: "Label" })).toHaveValue("");
+			expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue("");
+			expect(dialog.getByRole("combobox", { name: /owner/i })).toHaveTextContent("(you)");
+			await waitFor(() =>
+				expect(dialog.getByRole("combobox", { name: /forward to/i })).toHaveTextContent(
+					"admin@example.test"
+				)
+			);
+		}
+
+		it("opens a fresh form with a new suggestion after a successful create", async () => {
+			const api = setupSequencedSuggestions();
+			api.on("POST", "/api/aliases", { status: 201, body: makeAlias({ id: 5 }) });
+			const { user } = renderApp("/");
+
+			const first = await openFresh(user, "fresh.pick.1");
+			await dirtyTheForm(user, first.dialog, first.address);
+			await user.click(first.dialog.getByRole("button", { name: "Create address" }));
+			await waitFor(() => expect(first.element).not.toBeInTheDocument());
+
+			const second = await openFresh(user, "fresh.pick.2");
+			await expectFreshForm(second.dialog);
+			expect(api.calls("GET", "/api/aliases/suggestion")).toHaveLength(2);
+
+			// The edited flag is cleared too: a later suggestion still replaces the local part.
+			await user.click(second.dialog.getByRole("button", { name: "Suggest another address" }));
+			await waitFor(() => expect(second.address).toHaveValue("fresh.pick.3"));
+		});
+
+		it("opens a fresh form with a new suggestion after Cancel", async () => {
+			const api = setupSequencedSuggestions();
+			const { user } = renderApp("/");
+
+			const first = await openFresh(user, "fresh.pick.1");
+			await dirtyTheForm(user, first.dialog, first.address);
+			await user.click(first.dialog.getByRole("button", { name: "Cancel" }));
+			await waitFor(() => expect(first.element).not.toBeInTheDocument());
+
+			const second = await openFresh(user, "fresh.pick.2");
+			await expectFreshForm(second.dialog);
+			expect(api.calls("GET", "/api/aliases/suggestion")).toHaveLength(2);
+			expect(api.calls("POST", "/api/aliases")).toHaveLength(0);
+		});
+
+		it("is fresh even when reopened during the closing transition", async () => {
+			const api = setupSequencedSuggestions();
+			const { user } = renderApp("/");
+
+			const first = await openFresh(user, "fresh.pick.1");
+			await dirtyTheForm(user, first.dialog, first.address);
+			await user.keyboard("{Escape}");
+			// MUI keeps closed content mounted until the exit transition ends; reopen before then.
+			// The page behind is still aria-hidden, and user-event would wait out the transition.
+			fireEvent.click(screen.getByRole("button", { name: "Create new address", hidden: true }));
+
+			const dialog = within(await screen.findByRole("dialog", { name: "Create new address" }));
+			await waitFor(() =>
+				expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue("fresh.pick.2")
+			);
+			await expectFreshForm(dialog);
+			expect(api.calls("GET", "/api/aliases/suggestion")).toHaveLength(2);
+		});
 	});
 });

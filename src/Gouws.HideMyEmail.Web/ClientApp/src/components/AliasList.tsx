@@ -15,6 +15,7 @@ import { useTheme } from "@mui/material/styles";
 import EditIcon from "@mui/icons-material/Edit";
 import type { AliasDto } from "../models/api";
 import { formatDate } from "../utils/format";
+import { visuallyHidden } from "../utils/visuallyHidden";
 import { MissingAtProviderChip, SourceChip } from "./AliasChips";
 import { AliasEnabledSwitch } from "./AliasEnabledSwitch";
 import { CopyAddressButton } from "./CopyAddressButton";
@@ -158,16 +159,3 @@ function Muted({ children }: { children: ReactNode }) {
 		</Typography>
 	);
 }
-
-// Mirrors @mui/utils visuallyHidden; spelled out with px units (a bare `width: 1` in sx means 100%).
-const visuallyHidden = {
-	border: 0,
-	clip: "rect(0 0 0 0)",
-	height: "1px",
-	margin: "-1px",
-	overflow: "hidden",
-	padding: 0,
-	position: "absolute",
-	whiteSpace: "nowrap",
-	width: "1px"
-} as const;

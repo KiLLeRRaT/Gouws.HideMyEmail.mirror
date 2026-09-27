@@ -6,4 +6,8 @@
 		<EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
 	</PropertyGroup>
 
+	<ItemGroup>
+		<PackageReference Include="GitVersion.MsBuild" Version="6.8.2" PrivateAssets="All" />
+	</ItemGroup>
+
 </Project>

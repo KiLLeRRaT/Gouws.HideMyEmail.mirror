@@ -112,6 +112,17 @@ for (const { name, viewport } of widths) {
 				await expectTouchTarget(banner.getByRole("link", { name: "Users" }));
 				await expectTouchTarget(banner.getByRole("button", { name: /^Account menu/ }));
 
+				// Version and (DEV run) environment chip fit beside them without pushing anything off.
+				await expect(banner.getByText(/^v\d+\.\d+\.\d+$/)).toBeInViewport({ ratio: 1 });
+				const environment = banner.locator(".MuiChip-root", { hasText: "DEV" });
+				await expect(environment).toBeVisible();
+				await expect(environment).toHaveAttribute("title", "Development");
+				await expect(banner.getByText("Environment: Development")).toHaveCount(1);
+				await expect(banner.getByRole("button", { name: /^Account menu/ })).toBeInViewport({
+					ratio: 1
+				});
+				await expectNoHorizontalOverflow(page);
+
 				// Page header: icon-only Sync keeps its name; Create is the floating button.
 				const sync = page.getByRole("button", { name: "Sync from provider" });
 				await expect(sync).toHaveText("");

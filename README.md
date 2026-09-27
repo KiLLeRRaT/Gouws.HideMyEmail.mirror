@@ -78,15 +78,29 @@ Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a su
 
 ## Deploy (PROD — Docker behind Nginx Proxy Manager)
 
-1. `cp .env.example .env` and fill it in (seed admin + Cloudflare).
-2. `docker compose build`
-3. `docker compose up -d`
+Image: `gouws.hidemyemail`, tagged with the GitVersion SemVer
+and `latest`. Versions come from GitVersion (`GitVersion.yml`: tags and branch names), so the repo
+needs at least one commit.
+
+**First-time server setup** (in `/opt/hidemyemail/`):
+
+1. Copy [docs/deploy/server.docker-compose.yml](docs/deploy/server.docker-compose.yml)
+   there as `docker-compose.yml`.
+2. Copy `.env.example` there as `.env` and fill it in (seed admin + Cloudflare).
+3. `sudo mkdir -p data && sudo chown 1654:1654 data` (the container runs as non-root UID 1654).
 4. In NPM: proxy host `hidemyemail.example.org` → `http://<docker-host>:8088`, SSL on, websockets
    not required.
 5. After first login, remove `Admin__Password` from `.env` (only used to seed the first admin).
 
+**Build and deploy** (from the repo root):
+
+- `./docker-compose-build.sh`: build and tag locally; it then asks whether to push and whether to
+  start the local containers. Before the first local start, create `.env` and run
+  `sudo mkdir -p data && sudo chown 1654:1654 data` in the repo root.
+- `./docker-push-to-prod.sh`: build, push, then `docker compose pull && up -d` on docker-host.
+
 - Container listens on http 8088. TLS, HSTS and the public hostname belong to NPM.
-- `/data` volume holds the SQLite DB and the Data Protection keys (auth cookies). **Back it up
+- The `./data` bind mount (`/data` in the container) holds the SQLite DB and the Data Protection keys (auth cookies). **Back it up
   before upgrading** — EF migrations run automatically at startup. Treat backups as secret: the
   key ring can mint login cookies.
 - **Lock down port 8088.** The app trusts `X-Forwarded-*` from any source unless

@@ -1,0 +1,14 @@
+mode: ContinuousDeployment
+branches:
+  main:
+    regex: ^(main|master)$
+    label: ''
+    increment: Patch
+  feature:
+    regex: ^feature[/-]
+    label: alpha
+    increment: Minor
+  hotfix:
+    regex: ^hotfix[/-]
+    label: beta
+    increment: Patch

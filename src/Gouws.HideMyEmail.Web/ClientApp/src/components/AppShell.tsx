@@ -17,6 +17,7 @@ import AlternateEmailIcon from "@mui/icons-material/AlternateEmail";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth, useCurrentUser } from "../hooks/useAuth";
 import { safeInset } from "../utils/safeArea";
+import { AppVersion } from "./AppVersion";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 
 /** MUI's 16/24px Toolbar and Container gutters, widened to clear a landscape iPhone's notch. */
@@ -71,13 +72,22 @@ export function AppShell() {
 			>
 				<Toolbar sx={{ gap: 1, ...responsiveGutters }}>
 					<AlternateEmailIcon color="primary" aria-hidden />
-					<Typography
-						component="div"
-						variant="h6"
-						sx={{ fontWeight: 700, mr: 1, display: { xs: "none", sm: "block" } }}
-					>
-						Hide My Email
-					</Typography>
+					{/* minWidth 0: on a phone the version shrinks (ellipsis) before the nav or the
+					    account button can be pushed off-screen. */}
+					<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mr: 1, minWidth: 0 }}>
+						<Typography
+							component="div"
+							variant="h6"
+							sx={{
+								fontWeight: 700,
+								whiteSpace: "nowrap",
+								display: { xs: "none", sm: "block" }
+							}}
+						>
+							Hide My Email
+						</Typography>
+						<AppVersion />
+					</Box>
 					<Box component="nav" aria-label="Main" sx={{ display: "flex", gap: 0.5 }}>
 						<Button component={NavLink} to="/" end sx={navButtonSx}>
 							Aliases
