@@ -1,0 +1,4 @@
+<Solution>
+	<Project Path="Gouws.HideMyEmail.Web/Gouws.HideMyEmail.Web.csproj" />
+	<Project Path="Gouws.HideMyEmail.Web.Tests/Gouws.HideMyEmail.Web.Tests.csproj" />
+</Solution>

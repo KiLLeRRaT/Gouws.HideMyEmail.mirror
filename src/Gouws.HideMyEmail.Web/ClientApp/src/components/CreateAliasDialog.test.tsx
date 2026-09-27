@@ -1,0 +1,254 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { adminUser, makeAlias, normalUser } from "../testUtils/fixtures";
+import { formFieldIssues } from "../testUtils/formFieldAudit";
+import { problem } from "../testUtils/mockApi";
+import { renderApp, setupApi } from "../testUtils/renderApp";
+
+async function openCreateDialog(user: ReturnType<typeof renderApp>["user"]) {
+	await user.click(await screen.findByRole("button", { name: "Create new address" }));
+	const dialog = await screen.findByRole("dialog", { name: "Create new address" });
+	const address = await within(dialog).findByRole("textbox", { name: "Address" });
+	await waitFor(() => expect(address).toHaveValue("brave.otter.101"));
+	return { dialog: within(dialog), address };
+}
+
+describe("create alias dialog", () => {
+	it("prefills the local part from the suggestion endpoint for the selected domain", async () => {
+		const api = setupApi();
+		const { user } = renderApp("/");
+		const { dialog } = await openCreateDialog(user);
+
+		expect(api.calls("GET", "/api/aliases/suggestion")[0]?.url.searchParams.get("domain")).toBe(
+			"example.test"
+		);
+		expect(dialog.getByRole("combobox", { name: /domain/i })).toHaveTextContent("@example.test");
+		// First verified destination is preselected; the unverified one is shown but disabled.
+		const forwardTo = dialog.getByRole("combobox", { name: /forward to/i });
+		await waitFor(() => expect(forwardTo).toHaveTextContent("admin@example.test"));
+		await user.click(forwardTo);
+		const pending = await screen.findByRole("option", { name: /pending@example.test/ });
+		expect(pending).toHaveAttribute("aria-disabled", "true");
+		expect(within(pending).getByText("Not verified")).toBeInTheDocument();
+	});
+
+	it("regenerates the suggestion, replacing even a typed value", async () => {
+		const api = setupApi();
+		let n = 0;
+		api.on("GET", "/api/aliases/suggestion", () => {
+			n += 1;
+			return { body: { localPart: n === 1 ? "brave.otter.101" : "calm.heron.202", address: "" } };
+		});
+		const { user } = renderApp("/");
+		const { dialog, address } = await openCreateDialog(user);
+
+		await user.clear(address);
+		await user.type(address, "mine");
+		await user.click(dialog.getByRole("button", { name: "Suggest another address" }));
+
+		await waitFor(() => expect(address).toHaveValue("calm.heron.202"));
+	});
+
+	it("keeps a typed local part (lower-cased) and posts the full request", async () => {
+		const api = setupApi();
+		api.on("POST", "/api/aliases", () => ({
+			status: 201,
+			body: makeAlias({ id: 42, localPart: "my.shop" })
+		}));
+		const { user } = renderApp("/");
+		const { dialog, address } = await openCreateDialog(user);
+
+		await user.clear(address);
+		await user.type(address, "My.Shop");
+		expect(address).toHaveValue("my.shop");
+		await user.type(dialog.getByRole("textbox", { name: "Label" }), "Shopping");
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		await waitFor(() => expect(api.calls("POST", "/api/aliases")).toHaveLength(1));
+		expect(api.calls("POST", "/api/aliases")[0]?.body).toEqual({
+			provider: "Fake",
+			domain: "example.test",
+			localPart: "my.shop",
+			forwardTo: "admin@example.test",
+			label: "Shopping",
+			ownerId: adminUser.id
+		});
+	});
+
+	it.each([
+		["ab", "Must be between 3 and 64 characters."],
+		[".abc", "Can't start or end with a dot."],
+		["abc.", "Can't start or end with a dot."],
+		["a..bc", "Can't contain two dots in a row."],
+		["a+b@c", "Use only lower-case letters, numbers, dots (.), hyphens (-) and underscores (_)."]
+	])("rejects the local part %p without calling the API", async (value, message) => {
+		const api = setupApi();
+		const { user } = renderApp("/");
+		const { dialog, address } = await openCreateDialog(user);
+
+		await user.clear(address);
+		await user.type(address, value);
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(await dialog.findByText(message)).toBeInTheDocument();
+		expect(address).toHaveAttribute("aria-invalid", "true");
+		expect(api.calls("POST", "/api/aliases")).toHaveLength(0);
+	});
+
+	it("shows 'already exists' on the address field for a 409", async () => {
+		const api = setupApi();
+		api.on("POST", "/api/aliases", problem(409, "Conflict", "Alias exists"));
+		const { user } = renderApp("/");
+		const { dialog, address } = await openCreateDialog(user);
+
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(
+			await dialog.findByText("That address already exists. Choose another or regenerate.")
+		).toBeInTheDocument();
+		expect(address).toHaveAttribute("aria-invalid", "true");
+		expect(screen.getByRole("dialog", { name: "Create new address" })).toBeInTheDocument();
+	});
+
+	it("shows the server's detail on the address field for a 409 from an existing provider rule", async () => {
+		const detail =
+			"A rule for 'brave.otter.101@example.test' already exists at provider 'Fake'. Run Sync to import it.";
+		const api = setupApi();
+		api.on("POST", "/api/aliases", problem(409, "Conflict", detail));
+		const { user } = renderApp("/");
+		const { dialog, address } = await openCreateDialog(user);
+
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(await dialog.findByText(detail)).toBeInTheDocument();
+		expect(dialog.queryByText(/choose another or regenerate/i)).not.toBeInTheDocument();
+		expect(address).toHaveAttribute("aria-invalid", "true");
+		expect(address).toHaveAccessibleDescription(detail);
+	});
+
+	it("puts a reserved-name 400 on the address field (non-admin)", async () => {
+		const api = setupApi({ user: normalUser });
+		api.on("GET", "/api/destinations", { body: [{ email: normalUser.email, verified: true }] });
+		api.on(
+			"POST",
+			"/api/aliases",
+			problem(400, "One or more validation errors occurred.", undefined, {
+				localPart: ["'postmaster' is a reserved name; only admins can create it."]
+			})
+		);
+		const { user } = renderApp("/");
+		const { dialog, address } = await openCreateDialog(user);
+
+		await user.clear(address);
+		await user.type(address, "postmaster");
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		const message = "'postmaster' is a reserved name; only admins can create it.";
+		await waitFor(() => expect(address).toHaveAccessibleDescription(message));
+		expect(address).toHaveAttribute("aria-invalid", "true");
+		expect(address).toHaveFocus();
+		// Fully mapped to the field, so no form-level alert.
+		expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+	});
+
+	it("has no Chrome form-field issues (selects named, no label-for a div)", async () => {
+		setupApi({ users: [adminUser, normalUser] });
+		const { user } = renderApp("/");
+		await openCreateDialog(user);
+
+		expect(formFieldIssues(screen.getByRole("dialog", { name: "Create new address" }))).toEqual([]);
+	});
+
+	it("shows 'provider error: <detail>' for a 502", async () => {
+		const api = setupApi();
+		api.on(
+			"POST",
+			"/api/aliases",
+			problem(502, "Email routing provider error", "Cloudflare: zone not found")
+		);
+		const { user } = renderApp("/");
+		const { dialog } = await openCreateDialog(user);
+
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(await dialog.findByRole("alert")).toHaveTextContent(
+			"Provider error: Cloudflare: zone not found"
+		);
+	});
+
+	it("maps a 403 to the forward-to field", async () => {
+		const api = setupApi({ user: normalUser });
+		api.on("GET", "/api/destinations", { body: [{ email: normalUser.email, verified: true }] });
+		api.on("POST", "/api/aliases", problem(403, "Forbidden"));
+		const { user } = renderApp("/");
+		const { dialog } = await openCreateDialog(user);
+
+		expect(dialog.queryByRole("combobox", { name: /owner/i })).not.toBeInTheDocument();
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(await dialog.findByText("You can't forward to that address.")).toBeInTheDocument();
+		// Non-admins never send ownerId.
+		expect(api.calls("POST", "/api/aliases")[0]?.body).not.toHaveProperty("ownerId");
+	});
+
+	it("shows server validation errors inline and the title for the rest", async () => {
+		const api = setupApi();
+		api.on(
+			"POST",
+			"/api/aliases",
+			problem(400, "One or more validation errors occurred.", undefined, {
+				LocalPart: ["Local part is reserved."],
+				"": ["Something else is off."]
+			})
+		);
+		const { user } = renderApp("/");
+		const { dialog } = await openCreateDialog(user);
+
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(await dialog.findByText("Local part is reserved.")).toBeInTheDocument();
+		const alert = dialog.getByRole("alert");
+		expect(alert).toHaveTextContent("One or more validation errors occurred.");
+		expect(alert).toHaveTextContent("Something else is off.");
+	});
+
+	it("lets an admin pick the owner, defaulting to self", async () => {
+		const api = setupApi({ users: [adminUser, normalUser] });
+		api.on("POST", "/api/aliases", { status: 201, body: makeAlias({ id: 9 }) });
+		const { user } = renderApp("/");
+		const { dialog } = await openCreateDialog(user);
+
+		const owner = dialog.getByRole("combobox", { name: /owner/i });
+		await waitFor(() => expect(owner).toHaveTextContent("(you)"));
+		await user.click(owner);
+		await user.click(await screen.findByRole("option", { name: /bob@example.test/ }));
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		await waitFor(() =>
+			expect(api.calls("POST", "/api/aliases")[0]?.body).toMatchObject({ ownerId: normalUser.id })
+		);
+	});
+
+	it("closes and refreshes the list after a successful create", async () => {
+		const created = makeAlias({ id: 77, localPart: "brave.otter.101" });
+		let list = [makeAlias({ id: 1 })];
+		const api = setupApi();
+		api
+			.on("GET", "/api/aliases", () => ({ body: list }))
+			.on("POST", "/api/aliases", () => {
+				list = [created, ...list];
+				return { status: 201, body: created };
+			});
+		const { user } = renderApp("/");
+		const { dialog } = await openCreateDialog(user);
+		const listCallsBefore = api.calls("GET", "/api/aliases").length;
+
+		await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+		expect(await screen.findByTestId("alias-row-77")).toBeInTheDocument();
+		expect(api.calls("GET", "/api/aliases").length).toBeGreaterThan(listCallsBefore);
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Create new address" })).not.toBeInTheDocument()
+		);
+		expect(await screen.findByText("Created brave.otter.101@example.test.")).toBeInTheDocument();
+	});
+});

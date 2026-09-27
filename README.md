@@ -1,0 +1,73 @@
+# Gouws.HideMyEmail
+
+Self-hosted "Hide My Email": create throwaway forwarding addresses on your own domains from a web
+admin panel, and have them configured automatically on Cloudflare Email Routing.
+
+- .NET 10 API + ASP.NET Core Identity (multi-user, Admin/User roles), SQLite via EF Core.
+- React 19 + MUI 7 admin panel in `src/Gouws.HideMyEmail.Web/ClientApp`.
+- Pluggable email-routing providers (`IEmailRoutingProvider`): Cloudflare, plus an in-memory Fake
+  for local dev.
+
+Design, API contract and rules: [docs/architecture/overview.md](docs/architecture/overview.md).
+
+## Run locally (DEV)
+
+`hidemyemail.gouws.devlocal` must resolve to `127.0.0.1` (`/etc/hosts`).
+
+1. `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp install`
+2. `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp start` (webpack on :3180 — don't browse it)
+3. `dotnet run --project src/Gouws.HideMyEmail.Web --launch-profile http`
+4. Browse <http://hidemyemail.gouws.devlocal:5180>. Login `admin@example.test` /
+   `Dev-Admin-Passw0rd!`.
+
+All requests hit .NET; non-`/api` paths are proxied to webpack. DEV uses the Fake provider
+(domain `example.test`), so no Cloudflare account is needed. The dev DB is
+`src/Gouws.HideMyEmail.Web/hidemyemail.db` — delete it to reset.
+
+To use real Cloudflare in DEV, set secrets with `dotnet user-secrets` in the Web project
+(same keys as `.env.example`, `:` instead of `__`).
+
+## Tests
+
+| Suite | Command |
+|---|---|
+| Backend (xUnit: unit + WebApplicationFactory integration) | `dotnet test src/Gouws.HideMyEmail.slnx` |
+| Frontend (Jest + Testing Library) | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp test` |
+| End-to-end (Playwright, system Chrome) | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp run e2e` |
+
+E2E starts its own .NET + webpack servers on 5180/3180 with a throwaway DB, so stop any running
+dev servers first. It uses `/usr/bin/google-chrome-stable` (override with `HME_E2E_CHROME`).
+
+## Cloudflare setup
+
+1. Enable Email Routing on the zone, and add + verify each destination inbox in Cloudflare.
+2. Create an API token with: *Zone → Email Routing Rules: Edit*, *Zone → Zone: Read*,
+   *Account → Email Routing Addresses: Read*.
+3. Put the token, account id and zone id/domain in `.env` (see `.env.example`).
+4. Log in as admin and press **Sync from provider** to import existing routing rules.
+
+## Deploy (PROD — Docker behind Nginx Proxy Manager)
+
+1. `cp .env.example .env` and fill it in (seed admin + Cloudflare).
+2. `docker compose build`
+3. `docker compose up -d`
+4. In NPM: proxy host `hidemyemail.example.org` → `http://<docker-host>:8088`, SSL on, websockets
+   not required.
+5. After first login, remove `Admin__Password` from `.env` (only used to seed the first admin).
+
+- Container listens on http 8088. TLS, HSTS and the public hostname belong to NPM.
+- `/data` volume holds the SQLite DB and the Data Protection keys (auth cookies). **Back it up
+  before upgrading** — EF migrations run automatically at startup. Treat backups as secret: the
+  key ring can mint login cookies.
+- **Lock down port 8088.** The app trusts `X-Forwarded-*` from any source unless
+  `ReverseProxy__KnownNetworks__0` / `ReverseProxy__KnownProxies__0` is set. Either set it to
+  NPM's network, or make 8088 reachable only by NPM (e.g. `127.0.0.1:8088:8088` when NPM is on
+  the same host, or a shared Docker network with no published port).
+- Keep at least two admin accounts: repeated failed logins lock an account for 15 minutes.
+
+## Adding another email-routing service
+
+1. Implement `IEmailRoutingProvider` under `src/Gouws.HideMyEmail.Web/EmailRouting/<Name>/`.
+2. Add an options class (with `Enabled`) and register it with
+   `AddEmailRoutingProvider<TProvider, TOptions>("EmailRouting:Providers:<Name>")`.
+3. Add its section to `appsettings.json` / `.env.example`. Nothing else changes.

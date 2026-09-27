@@ -1,0 +1,9 @@
+<Project>
+
+	<PropertyGroup>
+		<!-- Not a published package: no SourceLink / git metadata queries. Also keeps builds working
+		     where .git is absent (Docker build context). -->
+		<EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+	</PropertyGroup>
+
+</Project>

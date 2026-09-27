@@ -1,0 +1,15 @@
+services:
+  hidemyemail:
+    build: .
+    image: gouws/hidemyemail:latest
+    container_name: hidemyemail
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    env_file:
+      - .env
+    volumes:
+      - hidemyemail-data:/data
+
+volumes:
+  hidemyemail-data:

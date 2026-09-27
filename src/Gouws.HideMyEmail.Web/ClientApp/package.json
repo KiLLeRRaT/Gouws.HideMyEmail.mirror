@@ -1,0 +1,79 @@
+{
+	"name": "gouws-hidemyemail-clientapp",
+	"version": "0.1.0",
+	"private": true,
+	"engines": {
+		"node": ">=24.12.0"
+	},
+	"scripts": {
+		"start": "webpack serve --mode=development",
+		"build": "webpack --mode=production",
+		"test": "jest",
+		"test:watch": "jest --watch",
+		"e2e": "playwright test",
+		"lint": "eslint src/",
+		"lint:fix": "eslint --fix src/",
+		"typecheck": "tsc --noEmit",
+		"format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,json,css,md}\" \"*.{js,mjs,json}\" \"public/**/*.html\"",
+		"format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,json,css,md}\" \"*.{js,mjs,json}\" \"public/**/*.html\""
+	},
+	"browserslist": {
+		"production": [
+			">0.2%",
+			"not dead",
+			"not op_mini all"
+		],
+		"development": [
+			"last 1 chrome version",
+			"last 1 firefox version",
+			"last 1 safari version"
+		]
+	},
+	"dependencies": {
+		"@emotion/react": "^11.14.0",
+		"@emotion/styled": "^11.14.1",
+		"@hookform/resolvers": "^5.9.1",
+		"@mui/icons-material": "^7.3.11",
+		"@mui/material": "^7.3.11",
+		"react": "^19.3.0",
+		"react-dom": "^19.3.0",
+		"react-hook-form": "^7.89.0",
+		"react-router-dom": "^7.18.4",
+		"swr": "^2.5.1",
+		"zod": "^4.6.5"
+	},
+	"devDependencies": {
+		"@babel/core": "^7.29.7",
+		"@babel/preset-env": "^7.29.7",
+		"@babel/preset-react": "^7.29.7",
+		"@babel/preset-typescript": "^7.29.7",
+		"@eslint/js": "^9.39.5",
+		"@playwright/test": "^1.63.0",
+		"@pmmmwh/react-refresh-webpack-plugin": "^0.6.3",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^6.9.1",
+		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.7",
+		"@types/jest": "^30.0.0",
+		"@types/node": "^24.19.0",
+		"@types/react": "^19.3.0",
+		"@types/react-dom": "^19.3.0",
+		"@typescript-eslint/eslint-plugin": "^8.70.1",
+		"@typescript-eslint/parser": "^8.70.1",
+		"babel-jest": "^30.5.2",
+		"babel-loader": "^10.1.1",
+		"eslint": "^9.39.5",
+		"eslint-plugin-react": "^7.37.5",
+		"eslint-plugin-react-hooks": "^7.1.1",
+		"globals": "^17.12.0",
+		"html-webpack-plugin": "^5.6.8",
+		"jest": "^30.5.2",
+		"jest-environment-jsdom": "^30.5.2",
+		"prettier": "^3.9.9",
+		"react-refresh": "^0.18.0",
+		"typescript": "^5.9.3",
+		"webpack": "^5.111.1",
+		"webpack-cli": "^6.0.1",
+		"webpack-dev-server": "^5.2.6"
+	}
+}

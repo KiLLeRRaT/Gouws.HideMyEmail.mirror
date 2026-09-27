@@ -1,0 +1,38 @@
+# .NET build output
+bin/
+obj/
+*.user
+*.suo
+*.rsuser
+.vs/
+.idea/
+
+# Tests / coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# Node / SPA
+node_modules/
+**/ClientApp/dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Secrets and local runtime state
+.env
+.dataprotection-keys/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
