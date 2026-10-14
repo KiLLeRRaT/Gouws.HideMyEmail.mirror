@@ -199,7 +199,7 @@ for (const { name, viewport } of widths) {
 				await expect(createButton).toBeInViewport({ ratio: 1 });
 				await expectTouchTarget(createButton);
 				await createButton.tap();
-				await expect(snackbar(page, `Created ${address}.`)).toBeVisible();
+				await expect(snackbar(page, `Created ${address}`)).toBeVisible();
 				await expect(create).toBeHidden();
 
 				// Edit.

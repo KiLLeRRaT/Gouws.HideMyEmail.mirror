@@ -249,7 +249,80 @@ describe("create alias dialog", () => {
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog", { name: "Create new address" })).not.toBeInTheDocument()
 		);
-		expect(await screen.findByText("Created brave.otter.101@example.test.")).toBeInTheDocument();
+		expect(
+			await screen.findByText(
+				"Created brave.otter.101@example.test and copied it to the clipboard."
+			)
+		).toBeInTheDocument();
+	});
+
+	describe("copying the new address", () => {
+		function setClipboard(value: Partial<Clipboard> | undefined) {
+			Object.defineProperty(navigator, "clipboard", { value, configurable: true, writable: true });
+		}
+
+		afterEach(() => {
+			Reflect.deleteProperty(document, "execCommand");
+		});
+
+		function setupCreate() {
+			const created = makeAlias({ id: 77, localPart: "brave.otter.101" });
+			const api = setupApi();
+			api.on("POST", "/api/aliases", { status: 201, body: created });
+			return { api, created };
+		}
+
+		it("copies the address before refreshing the list", async () => {
+			const { api, created } = setupCreate();
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			const listCallsBefore = api.calls("GET", "/api/aliases").length;
+			let listCallsAtCopy = -1;
+			const writeText = jest.fn(() => {
+				listCallsAtCopy = api.calls("GET", "/api/aliases").length;
+				return Promise.resolve();
+			});
+			setClipboard({ writeText });
+
+			await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+			expect(
+				await screen.findByText(`Created ${created.address} and copied it to the clipboard.`)
+			).toBeInTheDocument();
+			expect(writeText).toHaveBeenCalledWith(created.address);
+			expect(listCallsAtCopy).toBe(listCallsBefore);
+		});
+
+		it("still creates and closes, with a success toast, when the copy fails", async () => {
+			const { api, created } = setupCreate();
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			setClipboard({ writeText: jest.fn().mockRejectedValue(new Error("NotAllowedError")) });
+			// Records whether the fallback's textarea was inside the dialog (its focus trap) when it ran.
+			const insideDialog: boolean[] = [];
+			const execCommand = jest.fn(() => {
+				insideDialog.push(!!document.activeElement?.closest('[role="dialog"]'));
+				return false;
+			});
+			Object.defineProperty(document, "execCommand", {
+				value: execCommand,
+				configurable: true,
+				writable: true
+			});
+
+			await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+			const message = `Created ${created.address}. Couldn't copy it to the clipboard.`;
+			const toast = await screen.findByText(message);
+			expect(toast.closest(".MuiAlert-colorSuccess")).not.toBeNull();
+			expect(execCommand).toHaveBeenCalledWith("copy");
+			expect(insideDialog).toEqual([true]);
+			expect(api.calls("POST", "/api/aliases")).toHaveLength(1);
+			await waitFor(() =>
+				expect(screen.queryByRole("dialog", { name: "Create new address" })).not.toBeInTheDocument()
+			);
+			expect(screen.queryByText(/provider error/i)).not.toBeInTheDocument();
+		});
 	});
 
 	describe("reopening", () => {

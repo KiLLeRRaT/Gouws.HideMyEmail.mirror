@@ -113,7 +113,7 @@ test.describe("create address dialog", () => {
 			]);
 			expect(response.status()).toBe(201);
 			await expect(dialog).toBeHidden();
-			await expect(snackbar(page, `Created ${localPart}@example.test.`)).toBeVisible();
+			await expect(snackbar(page, `Created ${localPart}@example.test`)).toBeVisible();
 			created.push(localPart);
 		}
 
@@ -141,7 +141,7 @@ test.describe.serial("alias lifecycle", () => {
 		await dialog.getByRole("button", { name: "Create address" }).click();
 
 		await expect(dialog).toBeHidden();
-		await expect(snackbar(page, `Created ${address}.`)).toBeVisible();
+		await expect(snackbar(page, `Created ${address}`)).toBeVisible();
 		const row = page.getByRole("table", { name: "Aliases" }).getByRole("row").filter({
 			hasText: address
 		});

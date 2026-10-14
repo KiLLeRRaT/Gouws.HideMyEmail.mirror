@@ -29,6 +29,7 @@ import {
 import { useCurrentUser } from "../hooks/useAuth";
 import { useNotify } from "../hooks/useNotify";
 import type { AliasDto, CreateAliasRequest, ProviderDto } from "../models/api";
+import { copyText } from "../utils/clipboard";
 import { selectFieldProps, textFieldProps } from "../utils/fieldProps";
 import { createAliasSchema, type CreateAliasForm } from "../validations/Schemas";
 import { DestinationSelect } from "./DestinationSelect";
@@ -180,7 +181,9 @@ function CreateAliasFormBody({
 		void suggestion.mutate();
 	};
 
-	const onSubmit = handleSubmit(async (values) => {
+	const onSubmit = handleSubmit(async (values, event) => {
+		// The form, inside the dialog: the clipboard fallback's anchor (read before any await).
+		const form = event?.target instanceof HTMLElement ? event.target : null;
 		setFormErrors([]);
 		const selected = decodeTarget(values.target);
 		if (!selected) {
@@ -198,8 +201,16 @@ function CreateAliasFormBody({
 		};
 		try {
 			const created = await aliasApi.create(request);
+			// Copy first, while the click's user activation is still fresh. Anchored inside the dialog
+			// so its focus trap doesn't steal the fallback's selection. A copy failure must never
+			// surface as a create error below: the alias exists.
+			const copied = await copyText(created.address, form).catch(() => false);
 			await refreshAliases();
-			notify(`Created ${created.address}.`);
+			notify(
+				copied
+					? `Created ${created.address} and copied it to the clipboard.`
+					: `Created ${created.address}. Couldn't copy it to the clipboard.`
+			);
 			onCreated?.(created);
 			onClose();
 		} catch (error) {
