@@ -103,6 +103,8 @@ needs at least one commit.
 - The `./data` bind mount (`/data` in the container) holds the SQLite DB and the Data Protection keys (auth cookies). **Back it up
   before upgrading** — EF migrations run automatically at startup. Treat backups as secret: the
   key ring can mint login cookies.
+- The app backs up the DB to `./data/backups` every 24h and keeps 7 days (`Backup` section).
+  Restore steps: `docs/architecture/overview.md` → Database backups.
 - **Lock down port 8088.** The app trusts `X-Forwarded-*` from any source unless
   `ReverseProxy__KnownNetworks__0` / `ReverseProxy__KnownProxies__0` is set. Either set it to
   NPM's network, or make 8088 reachable only by NPM (e.g. `127.0.0.1:8088:8088` when NPM is on

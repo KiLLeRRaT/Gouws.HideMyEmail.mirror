@@ -28,6 +28,7 @@ yarn-error.log*
 *.db-shm
 *.db-wal
 *.db-journal
+backups/
 
 # Secrets and local runtime state
 .env

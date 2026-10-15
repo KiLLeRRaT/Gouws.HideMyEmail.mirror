@@ -82,6 +82,8 @@ Import only accepts rules with exactly one `literal`/`to` matcher and a `forward
 ```json
 {
   "ConnectionStrings": { "HideMyEmail": "Data Source=hidemyemail.db" },
+  "Backup": { "Directory": "backups", "BackupEnabled": true,
+              "BackupIntervalSeconds": 86400, "BackupRetentionDays": 7 },
   "Admin": { "Email": "", "Password": "" },
   "EmailRouting": {
     "DefaultForwardTo": "",
@@ -222,6 +224,7 @@ to `127.0.0.1` via `/etc/hosts`. `AllowedHosts`: `hidemyemail.gouws.devlocal;hid
 - **Persistence:** `/data` volume holds the SQLite DB (`Data Source=/data/hidemyemail.db`) and the
   **ASP.NET Data Protection key ring** (`PersistKeysToFileSystem("/data/keys")`, configured via
   `DataProtection:KeysPath`). Without persisted keys every container restart logs everyone out.
+- **Backups:** see [Database backups](#database-backups).
 - Health: `GET /healthz` (anonymous, 200 when the DB is reachable) for the Docker `HEALTHCHECK`.
 
 ### Docker
@@ -238,3 +241,28 @@ to `127.0.0.1` via `/etc/hosts`. `AllowedHosts`: `hidemyemail.gouws.devlocal;hid
   passed in as build args and GitVersion is disabled inside the image build.
 - `.dockerignore` excludes bin/obj/node_modules/dist/data/*.db/.git.
 - Migrations run at container start. Back up `/data` before upgrading an image.
+
+### Database backups
+
+Ported from another app of mine (`Services/DatabaseBackup/`).
+
+- `DatabaseBackupService` (a `BackgroundService`) checks every minute. A backup is due when the
+  newest backup file is older than `BackupIntervalSeconds` (default 86400). This is a rolling 24h,
+  not a fixed time of day. The first backup runs at startup when none exist.
+- Uses SQLite's online backup API, never `File.Copy`, so committed rows still in the `-wal` file
+  are captured. The source opens `ReadWrite`, so a missing DB is never created. An in-memory DB
+  is skipped.
+- Files: `hidemyemail-backup-yyyyMMddTHHmmssZ.db` (UTC). Each is written as
+  `hidemyemail-backup.tmp` and then renamed, so a partial write never counts as a backup.
+- Retention: files whose **filename** timestamp is older than `BackupRetentionDays` (default 7)
+  are deleted. Only exact-pattern names are touched, and mtime is ignored.
+- `Backup` settings are re-read every tick, so changes apply without a restart. The interval is
+  clamped to at least 60s and retention to at least 1 day.
+- Locations: DEV `src/Gouws.HideMyEmail.Web/backups` (git- and docker-ignored). PROD
+  `/data/backups`, i.e. `./data/backups` beside the server compose file.
+- Backups hold the DB only, not the Data Protection keys in `/data/keys`. Restoring without the
+  keys only logs everyone out.
+- Integration tests (`HideMyEmailFactory`) set `BackupEnabled=false` and a temp `Directory`.
+- **Restore:** stop the container, copy a backup over `data/hidemyemail.db`, delete any
+  `hidemyemail.db-wal` / `-shm` beside it (a stale WAL would replay onto the restored file), then
+  start it. Migrations bring an older backup up to the current schema.

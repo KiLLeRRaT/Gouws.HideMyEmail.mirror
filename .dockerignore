@@ -16,6 +16,7 @@ data
 **/*.db-shm
 **/*.db-wal
 **/*.db-journal
+**/backups/
 **/.dataprotection-keys/
 **/*.user
 .env

@@ -7,6 +7,7 @@ using Gouws.HideMyEmail.Web.EmailRouting.Cloudflare;
 using Gouws.HideMyEmail.Web.EmailRouting.Fake;
 using Gouws.HideMyEmail.Web.Entities;
 using Gouws.HideMyEmail.Web.Services;
+using Gouws.HideMyEmail.Web.Services.DatabaseBackup;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -46,6 +47,10 @@ internal static class HostingExtensions
 		services.AddExceptionHandler<ApiExceptionHandler>();
 		services.AddHttpContextAccessor();
 		services.AddSingleton(TimeProvider.System);
+		services.AddOptions<BackupOptions>().BindConfiguration(BackupOptions.SectionName);
+		services.AddSingleton<BackupPaths>();
+		services.AddSingleton<IBackupWriter, SqliteBackupWriter>();
+		services.AddHostedService<DatabaseBackupService>();
 		services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 		services.AddSpaStaticFiles(_ => { });
 		services.AddOptions<SpaStaticFilesOptions>().Configure<IConfiguration>((o, config) =>

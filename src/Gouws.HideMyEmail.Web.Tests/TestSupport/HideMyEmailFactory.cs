@@ -42,6 +42,10 @@ public sealed class HideMyEmailFactory : WebApplicationFactory<Program>
 			["Admin:Password"] = AdminPassword,
 			["DataProtection:KeysPath"] = "",
 			["Spa:RootPath"] = Path.Combine(Path.GetTempPath(), $"hme-no-spa-{Guid.NewGuid():N}"),
+			// The real host runs the backup service; it must never write into the source tree.
+			["Backup:BackupEnabled"] = "false",
+			["Backup:Directory"] =
+				Path.Combine(Path.GetTempPath(), $"hme-backups-{Guid.NewGuid():N}"),
 			["EmailRouting:DefaultForwardTo"] = "",
 			["EmailRouting:Providers:Cloudflare:Enabled"] = "false",
 			["EmailRouting:Providers:Fake:Enabled"] = "true",
@@ -108,6 +112,11 @@ public sealed class HideMyEmailFactory : WebApplicationFactory<Program>
 		if (disposing && !KeepDatabase)
 		{
 			DeleteDatabase(DatabasePath);
+		}
+
+		if (disposing && Settings["Backup:Directory"] is { } backups && Directory.Exists(backups))
+		{
+			Directory.Delete(backups, recursive: true);
 		}
 	}
 

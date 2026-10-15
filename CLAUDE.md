@@ -42,7 +42,12 @@ fails, pass `-p:DisableGitVersionTask=true`.
 - Dev login `admin@example.test` / `Dev-Admin-Passw0rd!`. The Fake provider (`example.test`)
   replaces Cloudflare in DEV. Delete `src/Gouws.HideMyEmail.Web/hidemyemail.db` to reset.
 - PROD: Docker, http `:8088`, behind Nginx Proxy Manager at `https://hidemyemail.example.org`. The
-  `./data` bind mount on `/data` (owned by UID 1654) holds the DB and Data Protection keys.
+  `./data` bind mount on `/data` (owned by UID 1654) holds the DB, Data Protection keys and
+  `backups/`.
+- Backups: `Services/DatabaseBackup/`, ported from another app of mine.
+  Every 24h, 7 days retained, `Backup` config section. DEV writes to
+  `src/Gouws.HideMyEmail.Web/backups`. Tests must keep `Backup:BackupEnabled=false` in
+  `HideMyEmailFactory`. Details and restore steps are in the overview.
 
 ## Sandbox gotchas
 - Always pass `-m:1` to `dotnet build`/`test`. MSBuild worker nodes need named pipes, which the

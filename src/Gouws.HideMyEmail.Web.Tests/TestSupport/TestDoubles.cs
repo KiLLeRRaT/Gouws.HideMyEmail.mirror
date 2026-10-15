@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Gouws.HideMyEmail.Web.EmailRouting;
 using Gouws.HideMyEmail.Web.Services;
+using Microsoft.Extensions.Options;
 
 namespace Gouws.HideMyEmail.Web.Tests.TestSupport;
 
@@ -17,6 +18,16 @@ public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 	public DateTimeOffset Now { get; set; } = now;
 
 	public override DateTimeOffset GetUtcNow() => Now;
+}
+
+/// <summary>An options monitor whose value a test can change between reads.</summary>
+public sealed class TestOptionsMonitor<T>(T value) : IOptionsMonitor<T>
+{
+	public T CurrentValue { get; set; } = value;
+
+	public T Get(string? name) => CurrentValue;
+
+	public IDisposable? OnChange(Action<T, string?> listener) => null;
 }
 
 /// <summary>A registry over a fixed set of (always enabled) providers.</summary>
