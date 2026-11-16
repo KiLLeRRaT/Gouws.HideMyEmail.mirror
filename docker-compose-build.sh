@@ -26,13 +26,9 @@ echo "Informational:    $GITVERSION_INFORMATIONALVERSION"
 # Build container
 sudo -E docker compose build
 
-# Tag image with version
-sudo docker tag "$IMAGE":"$GITVERSION_SEMVER" "$IMAGE":latest
-
 if $PUSH_IMAGES; then
 	# Push image and exit
 	sudo docker push "$IMAGE":"$GITVERSION_SEMVER"
-	sudo docker push "$IMAGE":latest
 	echo ""
 	echo "Done. Images pushed:"
 	sudo docker images | grep gouws.hidemyemail | head -10
@@ -44,7 +40,6 @@ read -p "Push images to registry? (y/n) " -n 1 -r
 echo
 if [[ $REPLY =~ ^[Yy]$ ]]; then
 	sudo docker push "$IMAGE":"$GITVERSION_SEMVER"
-	sudo docker push "$IMAGE":latest
 fi
 
 # Start containers?
