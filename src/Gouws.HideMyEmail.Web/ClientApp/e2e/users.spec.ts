@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, USER, adminState, passwordField } from "./support/env";
+import {
+	ADMIN,
+	CSRF_HEADERS,
+	USER,
+	USER_PLUS_EMAIL,
+	adminState,
+	passwordField
+} from "./support/env";
 
 test.use({ storageState: adminState() });
 
@@ -11,6 +18,48 @@ test("deep-link refresh on /users renders the Users page", async ({ page }) => {
 	const table = page.getByRole("table", { name: "Users" });
 	await expect(table.getByRole("row").filter({ hasText: ADMIN.email })).toContainText("(you)");
 	await expect(table.getByRole("row").filter({ hasText: USER.email })).toContainText("User");
+});
+
+test.describe("default forward to", () => {
+	// Through the API, so the shared non-admin is restored even when the test fails half-way.
+	test.afterEach(async ({ request }) => {
+		const users = (await (await request.get("/api/users")).json()) as {
+			id: string;
+			email: string;
+		}[];
+		const target = users.find((u) => u.email === USER.email);
+		expect(target).toBeDefined();
+		const response = await request.patch(`/api/users/${target?.id}`, {
+			data: { defaultForwardTo: "" },
+			headers: CSRF_HEADERS
+		});
+		expect(response.status()).toBe(200);
+	});
+
+	test("the default an admin sets is preselected when creating for that owner", async ({
+		page
+	}) => {
+		await page.goto("/users");
+		await page.getByRole("button", { name: `Edit user ${USER.email}` }).click();
+		const edit = page.getByRole("dialog", { name: `Edit ${USER.email}` });
+		const defaultForwardTo = edit.getByRole("combobox", { name: "Default forward to" });
+		await expect(defaultForwardTo).toHaveText("None");
+		await defaultForwardTo.click();
+		const options = page.getByRole("listbox").getByRole("option");
+		await expect(options.filter({ hasText: ADMIN.email })).toHaveCount(0);
+		await options.filter({ hasText: USER_PLUS_EMAIL }).click();
+		await edit.getByRole("button", { name: "Save" }).click();
+		await expect(edit).toBeHidden();
+
+		await page.getByRole("link", { name: "Aliases" }).click();
+		await page.getByRole("button", { name: "Create new address" }).click();
+		const create = page.getByRole("dialog", { name: "Create new address" });
+		const forwardTo = create.getByRole("combobox", { name: /Forward to/ });
+		await expect(forwardTo).toHaveText(ADMIN.email);
+		await create.getByRole("combobox", { name: "Owner" }).click();
+		await page.getByRole("option").filter({ hasText: USER.email }).click();
+		await expect(forwardTo).toHaveText(USER_PLUS_EMAIL);
+	});
 });
 
 test.describe.serial("user administration", () => {

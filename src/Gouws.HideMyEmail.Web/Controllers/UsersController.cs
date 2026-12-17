@@ -25,6 +25,10 @@ public sealed class UsersController(IUserService users) : ControllerBase
 	public Task<UserDto> Update(string id, UpdateUserRequest request, CancellationToken ct) =>
 		users.UpdateAsync(id, request, ct);
 
+	[HttpGet("{id}/destinations")]
+	public Task<IReadOnlyList<DestinationDto>> Destinations(string id, CancellationToken ct) =>
+		users.GetDestinationsAsync(id, ct);
+
 	[HttpDelete("{id}")]
 	public async Task<IActionResult> Delete(string id, CancellationToken ct)
 	{

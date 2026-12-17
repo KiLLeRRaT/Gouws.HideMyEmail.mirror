@@ -31,6 +31,7 @@ import { useNotify } from "../hooks/useNotify";
 import type { AliasDto, CreateAliasRequest, ProviderDto } from "../models/api";
 import { copyText } from "../utils/clipboard";
 import { selectFieldProps, textFieldProps } from "../utils/fieldProps";
+import { preselectForwardTo } from "../utils/forwardTo";
 import { createAliasSchema, type CreateAliasForm } from "../validations/Schemas";
 import { DestinationSelect } from "./DestinationSelect";
 import { FormErrorAlert } from "./FormErrorAlert";
@@ -132,6 +133,8 @@ function CreateAliasFormBody({
 	const [formErrors, setFormErrors] = useState<string[]>([]);
 	// Once the user types their own local part, stop overwriting it with suggestions.
 	const [localPartEdited, setLocalPartEdited] = useState(false);
+	// The "Forward to" chosen by hand, if any. It wins over the owner's default while it's valid.
+	const [pickedForwardTo, setPickedForwardTo] = useState<string | null>(null);
 	const multipleProviders = new Set(targets.map((t) => t.provider)).size > 1;
 
 	const {
@@ -154,9 +157,13 @@ function CreateAliasFormBody({
 
 	const target = decodeTarget(useWatch({ control, name: "target" }));
 	const forwardTo = useWatch({ control, name: "forwardTo" });
+	const ownerId = useWatch({ control, name: "ownerId" });
 	const suggestion = useSuggestion(target?.domain ?? null);
 	const destinations = useDestinations(target?.provider ?? null);
 	const users = useUsers(user.isAdmin);
+	// `user` covers non-admins, and an admin's own default before (or without) the users list.
+	const owner =
+		users.data?.find((u) => u.id === ownerId) ?? (ownerId === user.id ? user : undefined);
 
 	const suggestedLocalPart = suggestion.data?.localPart;
 	useEffect(() => {
@@ -165,16 +172,17 @@ function CreateAliasFormBody({
 		}
 	}, [suggestedLocalPart, localPartEdited, setValue]);
 
-	// Default (and repair) forwardTo to the first verified destination for this provider.
+	// Keep forwardTo on the manual pick while this provider still offers it, else on the owner's
+	// default. Recomputed, not set once, so late data, a new owner or a new provider all land here.
+	const list = destinations.data;
+	const pickIsValid = !!list?.some((d) => d.verified && d.email === pickedForwardTo);
+	const wantedForwardTo = pickIsValid ? pickedForwardTo : list && preselectForwardTo(list, owner);
 	useEffect(() => {
-		const list = destinations.data;
-		if (!list) {
-			return;
+		if (typeof wantedForwardTo === "string" && wantedForwardTo !== forwardTo) {
+			// Validating clears an error left by the value being replaced.
+			setValue("forwardTo", wantedForwardTo, { shouldValidate: wantedForwardTo !== "" });
 		}
-		if (!list.some((d) => d.verified && d.email === forwardTo)) {
-			setValue("forwardTo", list.find((d) => d.verified)?.email ?? "");
-		}
-	}, [destinations.data, forwardTo, setValue]);
+	}, [wantedForwardTo, forwardTo, setValue]);
 
 	const regenerate = () => {
 		setLocalPartEdited(false);
@@ -338,7 +346,10 @@ function CreateAliasFormBody({
 							<DestinationSelect
 								name={field.name}
 								value={field.value}
-								onChange={field.onChange}
+								onChange={(value) => {
+									setPickedForwardTo(value);
+									field.onChange(value);
+								}}
 								onBlur={field.onBlur}
 								inputRef={field.ref}
 								destinations={destinations.data}

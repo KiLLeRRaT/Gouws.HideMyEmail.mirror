@@ -30,6 +30,7 @@ export function setupApi({
 		.on("GET", "/api/destinations", { body: destinations })
 		.on("GET", "/api/aliases", { body: aliases })
 		.on("GET", "/api/users", { body: users ?? (user ? [user] : []) })
+		.on("GET", /^\/api\/users\/[^/]+\/destinations$/, { body: destinations })
 		.on("GET", "/api/aliases/suggestion", (req) => {
 			const domain = req.url.searchParams.get("domain") ?? "";
 			return { body: { localPart: "brave.otter.101", address: `brave.otter.101@${domain}` } };

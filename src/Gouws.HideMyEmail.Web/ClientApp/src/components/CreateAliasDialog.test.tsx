@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { DestinationDto, UserDto } from "../models/api";
 import { adminUser, makeAlias, normalUser } from "../testUtils/fixtures";
 import { formFieldIssues } from "../testUtils/formFieldAudit";
 import { problem } from "../testUtils/mockApi";
@@ -226,6 +227,172 @@ describe("create alias dialog", () => {
 		await waitFor(() =>
 			expect(api.calls("POST", "/api/aliases")[0]?.body).toMatchObject({ ownerId: normalUser.id })
 		);
+	});
+
+	describe("preselected forward to", () => {
+		const first = { email: "first@example.test", verified: true };
+		const adminPlus = { email: "admin+cf@example.test", verified: true };
+		const adminOwn = { email: adminUser.email, verified: true };
+		const bobPlus = { email: "bob+cf@example.test", verified: true };
+		const bobOwn = { email: normalUser.email, verified: true };
+		const everything = [first, adminPlus, adminOwn, bobPlus, bobOwn];
+		const admin: UserDto = { ...adminUser, defaultForwardTo: adminPlus.email };
+		const bob: UserDto = { ...normalUser, defaultForwardTo: bobPlus.email };
+
+		type User = ReturnType<typeof renderApp>["user"];
+		type Dialog = Awaited<ReturnType<typeof openCreateDialog>>["dialog"];
+		const forwardToOf = (dialog: Dialog) => dialog.getByRole("combobox", { name: /forward to/i });
+
+		async function choose(user: User, dialog: Dialog, field: RegExp, option: RegExp) {
+			await user.click(dialog.getByRole("combobox", { name: field }));
+			await user.click(await screen.findByRole("option", { name: option }));
+			await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+		}
+
+		it.each<[string, Partial<UserDto>, DestinationDto[], string]>([
+			[
+				"the saved default",
+				{ defaultForwardTo: bobPlus.email },
+				[first, bobOwn, bobPlus],
+				bobPlus.email
+			],
+			[
+				"the saved default in the list's spelling",
+				{ defaultForwardTo: "BOB+CF@example.test" },
+				[first, bobOwn, bobPlus],
+				bobPlus.email
+			],
+			[
+				"their email when the default is unverified",
+				{ defaultForwardTo: bobPlus.email },
+				[first, { ...bobPlus, verified: false }, bobOwn],
+				bobOwn.email
+			],
+			[
+				"their email when the default is no longer listed",
+				{ defaultForwardTo: "bob+gone@example.test" },
+				[first, bobOwn],
+				bobOwn.email
+			],
+			["their email when there is no default", {}, [first, bobOwn], bobOwn.email],
+			[
+				"their email in the list's spelling",
+				{ email: "Bob@Example.test" },
+				[first, bobOwn],
+				bobOwn.email
+			],
+			[
+				"the first verified address otherwise",
+				{},
+				[{ ...bobOwn, verified: false }, first, bobPlus],
+				first.email
+			]
+		])("is %s", async (_case, overrides, list, expected) => {
+			const api = setupApi({ user: { ...normalUser, ...overrides } });
+			api.on("GET", "/api/destinations", { body: list });
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(expected));
+		});
+
+		it("follows the owner an admin selects, and sends it", async () => {
+			const api = setupApi({ user: admin, users: [admin, bob] });
+			api.on("GET", "/api/destinations", { body: everything });
+			api.on("POST", "/api/aliases", { status: 201, body: makeAlias({ id: 9 }) });
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(adminPlus.email));
+
+			await choose(user, dialog, /owner/i, /bob@example.test/);
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(bobPlus.email));
+			await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+			await waitFor(() =>
+				expect(api.calls("POST", "/api/aliases")[0]?.body).toMatchObject({
+					ownerId: bob.id,
+					forwardTo: bobPlus.email
+				})
+			);
+		});
+
+		it("keeps a manual pick when the owner changes", async () => {
+			const api = setupApi({ user: admin, users: [admin, bob] });
+			api.on("GET", "/api/destinations", { body: everything });
+			api.on("POST", "/api/aliases", { status: 201, body: makeAlias({ id: 9 }) });
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(adminPlus.email));
+
+			await choose(user, dialog, /forward to/i, /first@example.test/);
+			await choose(user, dialog, /owner/i, /bob@example.test/);
+			await user.click(dialog.getByRole("button", { name: "Create address" }));
+
+			await waitFor(() =>
+				expect(api.calls("POST", "/api/aliases")[0]?.body).toMatchObject({
+					ownerId: bob.id,
+					forwardTo: first.email
+				})
+			);
+		});
+
+		it("replaces a manual pick the new domain's provider doesn't offer", async () => {
+			const api = setupApi({ user: admin, users: [admin, bob] });
+			api.on("GET", "/api/providers", {
+				body: [
+					{ key: "Fake", domains: [{ domain: "example.test" }] },
+					{ key: "Other", domains: [{ domain: "other.test" }] }
+				]
+			});
+			api.on("GET", "/api/destinations", (req) => ({
+				body: req.url.searchParams.get("provider") === "Other" ? [adminOwn, adminPlus] : everything
+			}));
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(adminPlus.email));
+
+			await choose(user, dialog, /forward to/i, /first@example.test/);
+			await choose(user, dialog, /domain/i, /other.test/);
+
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(adminPlus.email));
+		});
+
+		it("stays empty until late destinations arrive, then uses the default", async () => {
+			const api = setupApi({ user: bob });
+			let release: () => void = () => undefined;
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			api.on("GET", "/api/destinations", async () => {
+				await gate;
+				return { body: [first, bobOwn, bobPlus] };
+			});
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			expect(forwardToOf(dialog)).not.toHaveTextContent("@");
+
+			release();
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(bobPlus.email));
+		});
+
+		it("uses the admin's own default before the users list arrives, and a newer one after", async () => {
+			const api = setupApi({ user: admin });
+			let release: () => void = () => undefined;
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			api.on("GET", "/api/destinations", { body: everything });
+			api.on("GET", "/api/users", async () => {
+				await gate;
+				return { body: [{ ...admin, defaultForwardTo: first.email }, bob] };
+			});
+			const { user } = renderApp("/");
+			const { dialog } = await openCreateDialog(user);
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(adminPlus.email));
+
+			release();
+			await waitFor(() => expect(forwardToOf(dialog)).toHaveTextContent(first.email));
+		});
 	});
 
 	it("closes and refreshes the list after a successful create", async () => {

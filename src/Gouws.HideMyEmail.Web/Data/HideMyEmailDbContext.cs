@@ -18,6 +18,7 @@ public class HideMyEmailDbContext(DbContextOptions<HideMyEmailDbContext> options
 		builder.Entity<AppUser>(user =>
 		{
 			user.Property(u => u.DisplayName).HasMaxLength(200);
+			user.Property(u => u.DefaultForwardTo).HasMaxLength(256);
 		});
 
 		builder.Entity<EmailAlias>(alias =>

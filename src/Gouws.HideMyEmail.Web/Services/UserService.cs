@@ -1,5 +1,6 @@
 using Gouws.HideMyEmail.Web.Data;
 using Gouws.HideMyEmail.Web.Dtos;
+using Gouws.HideMyEmail.Web.EmailRouting;
 using Gouws.HideMyEmail.Web.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,11 @@ public interface IUserService
 	Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken ct);
 
 	/// <exception cref="ConflictException">Would demote the last admin.</exception>
+	/// <exception cref="RequestValidationException">Default forward-to not usable.</exception>
 	Task<UserDto> UpdateAsync(string id, UpdateUserRequest request, CancellationToken ct);
+
+	/// <summary>Destinations that user may forward to, across all enabled providers.</summary>
+	Task<IReadOnlyList<DestinationDto>> GetDestinationsAsync(string id, CancellationToken ct);
 
 	/// <exception cref="ConflictException">Self, last admin, or still owns aliases.</exception>
 	Task DeleteAsync(string id, CancellationToken ct);
@@ -29,6 +34,7 @@ public interface IUserService
 public sealed class UserService(
 	HideMyEmailDbContext db,
 	UserManager<AppUser> userManager,
+	IEmailRoutingProviderRegistry registry,
 	ICurrentUser currentUser,
 	TimeProvider timeProvider) : IUserService
 {
@@ -74,11 +80,14 @@ public sealed class UserService(
 		var demote = isAdmin && request.IsAdmin == false;
 		var promote = !isAdmin && request.IsAdmin == true;
 
-		// Guard before any mutation so a 409 leaves the user untouched.
+		// Guard before any mutation so a 409 or 400 leaves the user untouched.
 		if (demote)
 		{
 			await EnsureNotLastAdminAsync("demote");
 		}
+
+		var defaultForwardTo = await ResolveDefaultForwardToAsync(user, request.DefaultForwardTo,
+			willBeAdmin: promote || (isAdmin && !demote), demote, ct);
 
 		if (!string.IsNullOrEmpty(request.Password))
 		{
@@ -87,6 +96,10 @@ public sealed class UserService(
 			Check(await userManager.SetLockoutEndDateAsync(user, null));
 			Check(await userManager.ResetAccessFailedCountAsync(user));
 		}
+
+		// Set before the role change so a demotion saves both together.
+		var defaultChanged = user.DefaultForwardTo != defaultForwardTo;
+		user.DefaultForwardTo = defaultForwardTo;
 
 		if (demote || promote)
 		{
@@ -105,10 +118,25 @@ public sealed class UserService(
 		if (request.DisplayName is not null)
 		{
 			user.DisplayName = EmptyToNull(request.DisplayName);
+		}
+
+		if (request.DisplayName is not null || defaultChanged)
+		{
 			Check(await userManager.UpdateAsync(user));
 		}
 
 		return await ToDtoAsync(user, ct);
+	}
+
+	public async Task<IReadOnlyList<DestinationDto>> GetDestinationsAsync(string id,
+		CancellationToken ct)
+	{
+		var user = await FindAsync(id);
+		var isAdmin = await userManager.IsInRoleAsync(user, AppRoles.Admin);
+		return (await registry.GetAllDestinationsAsync(ct))
+			.Where(d => ForwardToPolicy.IsPermitted(isAdmin, user.Email, d.Email))
+			.Select(d => new DestinationDto(d.Email, d.Verified))
+			.ToList();
 	}
 
 	public async Task DeleteAsync(string id, CancellationToken ct)
@@ -161,6 +189,36 @@ public sealed class UserService(
 		await userManager.FindByIdAsync(id)
 			?? throw new NotFoundException($"User '{id}' was not found.");
 
+	/// <summary>The default to store: the validated request, or the current one if usable.</summary>
+	private async Task<string?> ResolveDefaultForwardToAsync(AppUser user, string? requested,
+		bool willBeAdmin, bool demote, CancellationToken ct)
+	{
+		if (requested is null)
+		{
+			var lost = demote && user.DefaultForwardTo is { } current
+				&& !ForwardToPolicy.IsPermitted(willBeAdmin, user.Email, current);
+			return lost ? null : user.DefaultForwardTo;
+		}
+
+		if (EmptyToNull(requested) is not { } candidate)
+		{
+			return null;
+		}
+
+		if (!ForwardToPolicy.IsPermitted(willBeAdmin, user.Email, candidate))
+		{
+			throw new RequestValidationException("defaultForwardTo",
+				"Must be the user's own account email or a plus address of it.");
+		}
+
+		var match = (await registry.GetAllDestinationsAsync(ct)).FirstOrDefault(d =>
+			string.Equals(d.Email, candidate, StringComparison.OrdinalIgnoreCase));
+		return match is { Verified: true }
+			? match.Email
+			: throw new RequestValidationException("defaultForwardTo",
+				$"'{candidate}' is not a verified destination at any enabled provider.");
+	}
+
 	private async Task EnsureNotLastAdminAsync(string action)
 	{
 		if ((await userManager.GetUsersInRoleAsync(AppRoles.Admin)).Count <= 1)
@@ -177,7 +235,8 @@ public sealed class UserService(
 	{
 		var userRoles = roles[user.Id].Order(StringComparer.Ordinal).ToList();
 		return new UserDto(user.Id, user.Email ?? string.Empty, user.DisplayName, userRoles,
-			userRoles.Contains(AppRoles.Admin), user.CreatedUtc, counts.GetValueOrDefault(user.Id));
+			userRoles.Contains(AppRoles.Admin), user.CreatedUtc, counts.GetValueOrDefault(user.Id),
+			user.DefaultForwardTo);
 	}
 
 	private async Task<ILookup<string, string>> RolesByUserAsync(string? userId,

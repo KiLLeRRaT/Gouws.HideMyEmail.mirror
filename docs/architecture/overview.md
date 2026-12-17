@@ -108,7 +108,7 @@ Secrets (`Admin:Password`, `EmailRouting:Providers:Cloudflare:ApiToken`) come fr
 Multi-user, built on the out-of-the-box **ASP.NET Core Identity** with EF Core stores in the same
 SQLite DB: `AddIdentityCore<AppUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<…>()
 .AddSignInManager()` + the Identity application cookie. `AppUser : IdentityUser` adds
-`DisplayName`, `CreatedUtc`. `HideMyEmailDbContext : IdentityDbContext<AppUser>`.
+`DisplayName`, `CreatedUtc`, `DefaultForwardTo`. `HideMyEmailDbContext : IdentityDbContext<AppUser>`.
 
 - **No open registration.** `MapIdentityApi` is deliberately NOT used: it always exposes an
   anonymous `/register`. A thin `AuthController` uses `SignInManager`/`UserManager` instead.
@@ -129,8 +129,12 @@ SQLite DB: `AddIdentityCore<AppUser>().AddRoles<IdentityRole>().AddEntityFramewo
   (not 403 — don't leak existence).
 - Admins see all aliases (`?ownerId=` filter) and can create aliases for any user (`ownerId` on
   create; defaults to self).
-- **Forward-to restriction:** a non-admin may only forward to a verified provider destination equal
-  (case-insensitive) to their own account email. Admins may pick any verified destination.
+- **Forward-to restriction:** a non-admin may only forward to a verified provider destination that
+  is their own account email or a plus address of it (`casey@d` allows `casey+anything@d`, never the
+  reverse), case-insensitive. Admins may pick any verified destination.
+- **Default forward-to:** optional per user, set by admins. It must be verified and permitted for
+  that user, and is cleared if a demotion makes it not permitted. The create dialog preselects the
+  alias owner's default, then the owner's email, then the first verified destination.
 - **Sync** is admin-only. Newly imported aliases are owned by the admin who ran the sync; existing
   aliases keep their owner.
 - Deleting a user is blocked (409) while they own aliases; the last Admin can't be deleted or
@@ -158,10 +162,11 @@ Schema changes are EF Core code-first migrations (`Data/Migrations`), applied by
 | `POST /api/auth/change-password`    | `{ currentPassword, newPassword }` | `204` · `400` |
 | `GET  /api/users` *(Admin)*         | — | `UserDto[]` |
 | `POST /api/users` *(Admin)*         | `{ email, displayName?, password, isAdmin }` | `201 UserDto` · `400` · `409` |
-| `PATCH /api/users/{id}` *(Admin)*   | `{ displayName?, isAdmin?, password? }` | `200 UserDto` · `404` · `409` last admin |
+| `PATCH /api/users/{id}` *(Admin)*   | `{ displayName?, isAdmin?, password?, defaultForwardTo? }` (`""` clears the default) | `200 UserDto` · `400` · `404` · `409` last admin |
+| `GET  /api/users/{id}/destinations` *(Admin)* | — | `[{ email, verified }]` that user may use, across all providers · `404` |
 | `DELETE /api/users/{id}` *(Admin)*  | — | `204` · `404` · `409` owns aliases / last admin / self |
 | `GET  /api/providers`               | — | `[{ key, domains: [{ domain }] }]` |
-| `GET  /api/destinations`            | `?provider` | `[{ email, verified }]` (non-admins: only their own email) |
+| `GET  /api/destinations`            | `?provider` | `[{ email, verified }]` (non-admins: only their own email and its plus addresses) |
 | `GET  /api/aliases`                 | `?search&domain&enabled&ownerId` | `AliasDto[]` newest first (own only unless Admin) |
 | `GET  /api/aliases/{id}`            | — | `AliasDto` · `404` |
 | `GET  /api/aliases/suggestion`      | `?domain` | `{ localPart, address }` |
@@ -171,7 +176,8 @@ Schema changes are EF Core code-first migrations (`Data/Migrations`), applied by
 | `POST /api/sync` *(Admin)*          | `{ provider?, domain? }` | `200 SyncResultDto` · `502` |
 | `GET  /api/version`                 | — | `200 { version, informationalVersion, environment, isProduction }` · `401` |
 
-`UserDto`: `id, email, displayName, roles: string[], isAdmin, createdUtc, aliasCount`.
+`UserDto`: `id, email, displayName, roles: string[], isAdmin, createdUtc, aliasCount,
+defaultForwardTo`.
 
 `AliasDto`: `id, address, localPart, domain, forwardTo, label, note, isEnabled, provider,
 providerRuleId, source, isMissingAtProvider, ownerId, ownerEmail, createdUtc, updatedUtc,
@@ -179,6 +185,8 @@ lastSyncedUtc`.
 
 `SyncResultDto`: `{ imported, updated, unchanged, skipped, missingAtProvider, errors: string[] }`.
 
+`forwardTo` omitted on create ⇒ the owner's `defaultForwardTo`, else `EmailRouting:DefaultForwardTo`
+(admin callers only), else the caller's email.
 `localPart` omitted on create ⇒ server generates one (`word.word.NNN`-style, lower-case,
 `[a-z0-9._-]`, 3–64 chars). Supplied local parts are validated to the same charset.
 `label`/`note`/`isEnabled` changes that the provider can represent (`name`, `enabled`,

@@ -72,7 +72,8 @@ fails, pass `-p:DisableGitVersionTask=true`.
 - Security invariants, each covered by tests. Keep them:
   - other users' aliases return 404
   - admin-only endpoints are users and sync
-  - non-admins forward only to their own email, and can't use reserved local parts
+  - non-admins forward only to their own email or its plus addresses, and can't use reserved
+    local parts
   - unsafe `/api` methods require `X-Requested-With: fetch` (`client.ts` sends it)
   - Production uses a CSP with no inline scripts or eval
 - Mobile: dialogs go through `ResponsiveDialog`. Touch targets are ≥44px and inputs ≥16px.

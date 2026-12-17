@@ -1,8 +1,10 @@
 import { expect, test, type APIResponse } from "@playwright/test";
 import {
+	ADMIN,
 	CSRF_HEADERS,
 	SEEDED_ALIASES,
 	USER,
+	USER_PLUS_EMAIL,
 	adminState,
 	listAliases,
 	userState
@@ -83,6 +85,8 @@ test.describe("as the non-admin", () => {
 
 	test("admin endpoints are 403", async ({ request }) => {
 		await expectProblem(await request.get("/api/users"), 403);
+		const me = (await (await request.get("/api/auth/me")).json()) as { id: string };
+		await expectProblem(await request.get(`/api/users/${me.id}/destinations`), 403);
 		await expectProblem(await request.post("/api/sync", { data: {}, headers: CSRF_HEADERS }), 403);
 	});
 
@@ -94,9 +98,20 @@ test.describe("as the non-admin", () => {
 		await expectProblem(response, 403);
 	});
 
-	test("destinations only offer the user's own email", async ({ request }) => {
+	test("destinations only offer the user's own email and its plus addresses", async ({
+		request
+	}) => {
 		const response = await request.get("/api/destinations?provider=Fake");
-		expect(await response.json()).toEqual([{ email: USER.email, verified: true }]);
+		const list = (await response.json()) as { email: string; verified: boolean }[];
+		expect(list).toHaveLength(2);
+		expect(list).toEqual(
+			expect.arrayContaining([
+				{ email: USER.email, verified: true },
+				{ email: USER_PLUS_EMAIL, verified: true }
+			])
+		);
+		// The provider does have the admin's address, so its absence is the filter at work.
+		expect(list.map((d) => d.email)).not.toContain(ADMIN.email);
 	});
 
 	test("unknown /api path is a 404 problem, never the SPA shell", async ({ request }) => {

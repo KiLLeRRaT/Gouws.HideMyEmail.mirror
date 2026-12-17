@@ -20,6 +20,7 @@ export const apiKeys = {
 	providers: "/api/providers",
 	users: "/api/users",
 	version: "/api/version",
+	userDestinations: (id: string) => `/api/users/${encodeURIComponent(id)}/destinations`,
 	destinations: (provider: string) => withQuery("/api/destinations", { provider }),
 	aliases: (query: AliasQuery = {}) =>
 		withQuery("/api/aliases", {

@@ -42,6 +42,11 @@ export function useUsers(enabled: boolean) {
 	return useSWR<UserDto[]>(enabled ? apiKeys.users : null);
 }
 
+/** Admin-only: the addresses that user may forward to, so may have as their default. */
+export function useUserDestinations(userId: string) {
+	return useSWR<DestinationDto[]>(apiKeys.userDestinations(userId));
+}
+
 let suggestionSessions = 0;
 const fetchSuggestion = ([url]: readonly [string, number]) => apiRequest<SuggestionDto>(url);
 
@@ -76,4 +81,21 @@ export function useRefreshAliases() {
 export function useRefreshUsers() {
 	const { mutate } = useSWRConfig();
 	return useCallback(() => mutate(apiKeys.users), [mutate]);
+}
+
+/**
+ * The signed-in user is cached separately from the users list and isn't refetched after an edit,
+ * so an admin who edits themselves must write the saved result back. A no-op for anyone else.
+ */
+export function useUpdateCurrentUser() {
+	const { mutate } = useSWRConfig();
+	return useCallback(
+		(updated: UserDto) =>
+			mutate<UserDto | null>(
+				apiKeys.me,
+				(current) => (current?.id === updated.id ? updated : current),
+				{ revalidate: false }
+			),
+		[mutate]
+	);
 }

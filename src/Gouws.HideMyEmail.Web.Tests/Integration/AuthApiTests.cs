@@ -259,7 +259,8 @@ public sealed class AuthApiTests : IDisposable
 		var json = await (await client.GetAsync("/api/auth/me")).ReadJsonAsync();
 
 		json.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
-			"id", "email", "displayName", "roles", "isAdmin", "createdUtc", "aliasCount");
+			"id", "email", "displayName", "roles", "isAdmin", "createdUtc", "aliasCount",
+			"defaultForwardTo");
 		json.GetProperty("roles").ValueKind.Should().Be(JsonValueKind.Array);
 		json.GetProperty("createdUtc").GetString().Should().EndWith("Z");
 	}

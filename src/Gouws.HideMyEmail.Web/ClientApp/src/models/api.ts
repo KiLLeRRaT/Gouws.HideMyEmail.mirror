@@ -31,6 +31,8 @@ export interface UserDto {
 	isAdmin: boolean;
 	createdUtc: string;
 	aliasCount: number;
+	/** Preselected "Forward to" for new aliases this user owns. `null` = no preference. */
+	defaultForwardTo: string | null;
 }
 
 export interface ProviderDomainDto {
@@ -108,6 +110,8 @@ export interface UpdateUserRequest {
 	displayName?: string;
 	isAdmin?: boolean;
 	password?: string;
+	/** Omitted = unchanged, "" = cleared. */
+	defaultForwardTo?: string;
 }
 
 export interface SyncRequest {

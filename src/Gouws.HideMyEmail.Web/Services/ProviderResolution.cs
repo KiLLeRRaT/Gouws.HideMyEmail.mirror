@@ -38,6 +38,25 @@ internal static class ProviderResolution
 			: throw new EmailRoutingProviderException(key,
 				$"Email routing provider '{key}' is not enabled.");
 
+	/// <summary>
+	/// Destinations of every enabled provider, one per address (ignoring case); verified if any
+	/// provider has it verified.
+	/// </summary>
+	public static async Task<IReadOnlyList<RoutingDestination>> GetAllDestinationsAsync(
+		this IEmailRoutingProviderRegistry registry, CancellationToken ct)
+	{
+		var all = new List<RoutingDestination>();
+		foreach (var provider in registry.GetEnabled())
+		{
+			all.AddRange(await provider.GetDestinationsAsync(ct));
+		}
+
+		return all
+			.GroupBy(d => d.Email, StringComparer.OrdinalIgnoreCase)
+			.Select(g => g.FirstOrDefault(d => d.Verified) ?? g.First())
+			.ToList();
+	}
+
 	/// <summary>Lower-cased domain if the provider serves it; else 400.</summary>
 	public static async Task<string> RequireDomainAsync(this IEmailRoutingProvider provider,
 		string? domain, CancellationToken ct)

@@ -67,7 +67,10 @@ public sealed class CreateAliasRequest
 	/// <summary>Generated when omitted.</summary>
 	public string? LocalPart { get; init; }
 
-	/// <summary>Defaults to the caller's email (or <c>DefaultForwardTo</c> for admins).</summary>
+	/// <summary>
+	/// Defaults to the owner's <c>DefaultForwardTo</c>, then the caller's email (for admins,
+	/// <c>EmailRouting:DefaultForwardTo</c> first).
+	/// </summary>
 	public string? ForwardTo { get; init; }
 
 	[MaxLength(256)]

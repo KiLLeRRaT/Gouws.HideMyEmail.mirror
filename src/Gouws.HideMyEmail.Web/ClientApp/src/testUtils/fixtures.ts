@@ -14,7 +14,8 @@ export const adminUser: UserDto = {
 	roles: ["Admin"],
 	isAdmin: true,
 	createdUtc: "2026-01-01T00:00:00Z",
-	aliasCount: 2
+	aliasCount: 2,
+	defaultForwardTo: null
 };
 
 export const normalUser: UserDto = {
@@ -24,7 +25,8 @@ export const normalUser: UserDto = {
 	roles: ["User"],
 	isAdmin: false,
 	createdUtc: "2026-02-01T00:00:00Z",
-	aliasCount: 0
+	aliasCount: 0,
+	defaultForwardTo: null
 };
 
 export const providers: ProviderDto[] = [

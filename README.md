@@ -49,7 +49,7 @@ Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a su
    *Destination addresses*, and click the verification link Cloudflare emails to each one. There
    is no screen for this in the app. It reads the list live from Cloudflare, and only verified
    addresses can be picked. Add each user's login email here too, because a non-admin can only
-   forward to their own email.
+   forward to their own email or its plus addresses (`you+tag@…`).
 3. Create an API token (My Profile → API Tokens → Create Token → Custom token) with:
    - *Zone → Email Routing Rules → Edit*
    - *Zone → Zone → Read*

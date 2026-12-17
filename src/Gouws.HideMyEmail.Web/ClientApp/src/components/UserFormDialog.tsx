@@ -13,7 +13,7 @@ import { Controller, useForm } from "react-hook-form";
 import { isApiError } from "../api/client";
 import { userApi } from "../api/endpoints";
 import { applyServerErrors } from "../api/formErrors";
-import { useRefreshUsers } from "../hooks/useApiData";
+import { useRefreshUsers, useUpdateCurrentUser, useUserDestinations } from "../hooks/useApiData";
 import { useNotify } from "../hooks/useNotify";
 import type { UpdateUserRequest, UserDto } from "../models/api";
 import { emailHtmlInput, textFieldProps } from "../utils/fieldProps";
@@ -24,6 +24,7 @@ import {
 	type CreateUserForm,
 	type EditUserForm
 } from "../validations/Schemas";
+import { DestinationSelect } from "./DestinationSelect";
 import { FormErrorAlert } from "./FormErrorAlert";
 import { EmailAddress } from "./EmailAddress";
 import { PasswordField } from "./PasswordField";
@@ -174,7 +175,7 @@ function CreateUserBody({ onClose }: { onClose: () => void }) {
 								{...textFieldProps(
 									field,
 									fieldState,
-									"They sign in with this. Non-admins can only forward to it."
+									"They sign in with this. Non-admins can only forward to it or its plus addresses."
 								)}
 								label="Email"
 								type="email"
@@ -227,6 +228,8 @@ function CreateUserBody({ onClose }: { onClose: () => void }) {
 function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void }) {
 	const notify = useNotify();
 	const refreshUsers = useRefreshUsers();
+	const updateCurrentUser = useUpdateCurrentUser();
+	const destinations = useUserDestinations(user.id);
 	const [formErrors, setFormErrors] = useState<string[]>([]);
 	const {
 		control,
@@ -235,7 +238,12 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 		formState: { isSubmitting, dirtyFields }
 	} = useForm<EditUserForm>({
 		resolver: zodResolver(editUserSchema),
-		defaultValues: { displayName: user.displayName ?? "", isAdmin: user.isAdmin, password: "" }
+		defaultValues: {
+			displayName: user.displayName ?? "",
+			isAdmin: user.isAdmin,
+			defaultForwardTo: user.defaultForwardTo ?? "",
+			password: ""
+		}
 	});
 
 	const onSubmit = handleSubmit(async (values) => {
@@ -247,6 +255,9 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 		if (dirtyFields.isAdmin) {
 			request.isAdmin = values.isAdmin;
 		}
+		if (dirtyFields.defaultForwardTo) {
+			request.defaultForwardTo = values.defaultForwardTo;
+		}
 		if (values.password) {
 			request.password = values.password;
 		}
@@ -256,6 +267,7 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 		}
 		try {
 			const updated = await userApi.update(user.id, request);
+			await updateCurrentUser(updated);
 			await refreshUsers();
 			notify(`Saved ${updated.email}.`);
 			onClose();
@@ -272,7 +284,11 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 				return;
 			}
 			setFormErrors(
-				applyServerErrors(error, ["displayName", "isAdmin", "password"] as const, setError)
+				applyServerErrors(
+					error,
+					["displayName", "isAdmin", "defaultForwardTo", "password"] as const,
+					setError
+				)
 			);
 		}
 	});
@@ -299,6 +315,27 @@ function EditUserBody({ user, onClose }: { user: UserDto; onClose: () => void })
 						control={control}
 						render={({ field }) => (
 							<AdminSwitch checked={field.value} onChange={field.onChange} hint={adminHint} />
+						)}
+					/>
+					<Controller
+						name="defaultForwardTo"
+						control={control}
+						render={({ field, fieldState }) => (
+							<DestinationSelect
+								name={field.name}
+								value={field.value}
+								onChange={field.onChange}
+								onBlur={field.onBlur}
+								inputRef={field.ref}
+								label="Default forward to"
+								emptyLabel="None"
+								helperText="Preselected when creating an address for this user."
+								destinations={destinations.data}
+								loading={destinations.isLoading}
+								loadError={!!destinations.error}
+								error={fieldState.error?.message}
+								currentValue={user.defaultForwardTo ?? undefined}
+							/>
 						)}
 					/>
 					<Controller

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import type { UserDto } from "../models/api";
 import { adminUser, normalUser } from "../testUtils/fixtures";
-import { problem } from "../testUtils/mockApi";
+import { problem, type MockReply } from "../testUtils/mockApi";
 import { renderApp, setupApi } from "../testUtils/renderApp";
 
 function setupUsersApi(initial: UserDto[] = [adminUser, normalUser]) {
@@ -18,7 +18,8 @@ function setupUsersApi(initial: UserDto[] = [adminUser, normalUser]) {
 				roles: [body.isAdmin ? "Admin" : "User"],
 				isAdmin: body.isAdmin,
 				createdUtc: "2026-09-27T00:00:00Z",
-				aliasCount: 0
+				aliasCount: 0,
+				defaultForwardTo: null
 			};
 			users = [...users, created];
 			return { status: 201, body: created };
@@ -118,6 +119,140 @@ describe("users page", () => {
 		expect(
 			await within(screen.getByTestId(`user-row-${normalUser.id}`)).findByText("Robert")
 		).toBeInTheDocument();
+	});
+
+	describe("default forward to", () => {
+		const plus = "bob+cf@example.test";
+		const bobDestinations = [
+			{ email: normalUser.email, verified: true },
+			{ email: plus, verified: true },
+			{ email: "bob+new@example.test", verified: false }
+		];
+		const bobPath = `/api/users/${normalUser.id}`;
+
+		async function openEdit(defaultForwardTo: string | null, destinations: MockReply) {
+			const api = setupUsersApi([adminUser, { ...normalUser, defaultForwardTo }]);
+			api.on("GET", `${bobPath}/destinations`, destinations);
+			const { user } = renderApp("/users");
+			await user.click(await screen.findByRole("button", { name: "Edit user bob@example.test" }));
+			const dialog = within(await screen.findByRole("dialog", { name: "Edit bob@example.test" }));
+			const select = dialog.getByRole("combobox", { name: "Default forward to" });
+			await waitFor(() => expect(select).not.toHaveAttribute("aria-disabled"));
+			const save = () => user.click(dialog.getByRole("button", { name: "Save" }));
+			return { api, user, dialog, select, save };
+		}
+
+		it("sets a verified address, and lists unverified ones as disabled", async () => {
+			const { api, user, select, save } = await openEdit(null, { body: bobDestinations });
+			expect(select).toHaveTextContent("None");
+			expect(select).toHaveAccessibleDescription(
+				"Preselected when creating an address for this user."
+			);
+
+			await user.click(select);
+			const pending = await screen.findByRole("option", { name: /bob\+new@example.test/ });
+			expect(pending).toHaveAttribute("aria-disabled", "true");
+			expect(within(pending).getByText("Not verified")).toBeInTheDocument();
+			await user.click(screen.getByRole("option", { name: plus }));
+			await save();
+
+			await waitFor(() => expect(api.calls("PATCH", bobPath)).toHaveLength(1));
+			expect(api.calls("PATCH", bobPath)[0]?.body).toEqual({ defaultForwardTo: plus });
+		});
+
+		it("clears it with None", async () => {
+			const { api, user, select, save } = await openEdit(plus, { body: bobDestinations });
+			expect(select).toHaveTextContent(plus);
+
+			await user.click(select);
+			await user.click(await screen.findByRole("option", { name: "None" }));
+			await save();
+
+			await waitFor(() => expect(api.calls("PATCH", bobPath)).toHaveLength(1));
+			expect(api.calls("PATCH", bobPath)[0]?.body).toEqual({ defaultForwardTo: "" });
+		});
+
+		it("isn't sent when untouched, and still shows a default that is no longer listed", async () => {
+			const gone = "bob+gone@example.test";
+			const { api, user, dialog, select, save } = await openEdit(gone, { body: bobDestinations });
+			expect(select).toHaveTextContent(gone);
+
+			await user.type(dialog.getByRole("textbox", { name: "Display name" }), "by");
+			await save();
+
+			await waitFor(() => expect(api.calls("PATCH", bobPath)).toHaveLength(1));
+			expect(api.calls("PATCH", bobPath)[0]?.body).toEqual({ displayName: "Bobby" });
+		});
+
+		it("doesn't block saving other fields when the addresses fail to load", async () => {
+			const { api, user, dialog, select, save } = await openEdit(
+				plus,
+				problem(502, "Email routing provider error")
+			);
+			await waitFor(() =>
+				expect(select).toHaveAccessibleDescription(/couldn't load destinations/i)
+			);
+			expect(select).toHaveTextContent(plus);
+
+			await user.type(dialog.getByRole("textbox", { name: "Display name" }), "by");
+			await save();
+
+			await waitFor(() => expect(api.calls("PATCH", bobPath)).toHaveLength(1));
+			expect(api.calls("PATCH", bobPath)[0]?.body).toEqual({ displayName: "Bobby" });
+		});
+
+		it("shows a server 400 on the field", async () => {
+			const { api, user, dialog, select, save } = await openEdit(null, { body: bobDestinations });
+			const message = "That address isn't verified.";
+			api.on(
+				"PATCH",
+				bobPath,
+				problem(400, "One or more validation errors occurred.", undefined, {
+					defaultForwardTo: [message]
+				})
+			);
+
+			await user.click(select);
+			await user.click(await screen.findByRole("option", { name: plus }));
+			await save();
+
+			await waitFor(() => expect(select).toHaveAccessibleDescription(message));
+			expect(select).toHaveAttribute("aria-invalid", "true");
+			expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+		});
+
+		it("applies an admin's own new default in the create dialog without a reload", async () => {
+			const own = "admin+cf@example.test";
+			const list = [
+				{ email: adminUser.email, verified: true },
+				{ email: own, verified: true }
+			];
+			const api = setupUsersApi();
+			api.on("GET", "/api/destinations", { body: list });
+			api.on("GET", `/api/users/${adminUser.id}/destinations`, { body: list });
+			const { user } = renderApp("/users");
+
+			await user.click(await screen.findByRole("button", { name: "Edit user admin@example.test" }));
+			const edit = await screen.findByRole("dialog", { name: "Edit admin@example.test" });
+			const select = within(edit).getByRole("combobox", { name: "Default forward to" });
+			await waitFor(() => expect(select).not.toHaveAttribute("aria-disabled"));
+			await user.click(select);
+			await user.click(await screen.findByRole("option", { name: own }));
+			await user.type(within(edit).getByRole("textbox", { name: "Display name" }), " II");
+			await user.click(within(edit).getByRole("button", { name: "Save" }));
+			await waitFor(() => expect(edit).not.toBeInTheDocument());
+
+			// The cached signed-in user was updated too, not just the users list.
+			expect(
+				screen.getByRole("button", { name: "Account menu for Ada Admin II" })
+			).toBeInTheDocument();
+			await user.click(screen.getByRole("link", { name: "Aliases" }));
+			await user.click(await screen.findByRole("button", { name: "Create new address" }));
+			const create = within(await screen.findByRole("dialog", { name: "Create new address" }));
+			await waitFor(() =>
+				expect(create.getByRole("combobox", { name: /forward to/i })).toHaveTextContent(own)
+			);
+		});
 	});
 
 	it("shows the last-admin 409 when demoting", async () => {

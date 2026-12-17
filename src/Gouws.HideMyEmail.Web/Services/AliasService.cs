@@ -104,7 +104,9 @@ public sealed class AliasService(
 			}
 		}
 
-		var forwardTo = await ResolveForwardToAsync(provider, request.ForwardTo, ct);
+		var requestedForwardTo = EmptyToNull(request.ForwardTo)
+			?? await GetDefaultForwardToAsync(ownerId, ct);
+		var forwardTo = await ResolveForwardToAsync(provider, requestedForwardTo, ct);
 		var address = $"{localPart}@{domain}";
 		if (await db.EmailAliases.AnyAsync(a => a.Address == address, ct))
 		{
@@ -260,7 +262,10 @@ public sealed class AliasService(
 				$"User '{requestedOwnerId}' does not exist.");
 	}
 
-	// Non-admins may only forward to their own email; the target must be verified for everyone.
+	private Task<string?> GetDefaultForwardToAsync(string userId, CancellationToken ct) =>
+		db.Users.Where(u => u.Id == userId).Select(u => u.DefaultForwardTo).SingleAsync(ct);
+
+	// Non-admins may only forward to their own addresses; the target must be verified for everyone.
 	private async Task<string> ResolveForwardToAsync(IEmailRoutingProvider provider,
 		string? requested, CancellationToken ct)
 	{
@@ -278,10 +283,10 @@ public sealed class AliasService(
 					: callerEmail;
 		}
 
-		if (!currentUser.IsAdmin
-			&& !string.Equals(forwardTo, callerEmail, StringComparison.OrdinalIgnoreCase))
+		if (!ForwardToPolicy.IsPermitted(currentUser.IsAdmin, callerEmail, forwardTo))
 		{
-			throw new ForbiddenException("You may only forward to your own account email.");
+			throw new ForbiddenException(
+				"You may only forward to your own account email or a plus address of it.");
 		}
 
 		var destinations = await provider.GetDestinationsAsync(ct);

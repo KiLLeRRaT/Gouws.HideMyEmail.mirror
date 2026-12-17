@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SEEDED_ALIASES, USER, uniqueLocalPart, userState } from "./support/env";
+import { SEEDED_ALIASES, USER, USER_PLUS_EMAIL, uniqueLocalPart, userState } from "./support/env";
 
 test.use({ storageState: userState() });
 
@@ -24,7 +24,9 @@ test("non-admin sees only their own aliases and no admin controls", async ({ pag
 	}
 });
 
-test("non-admin can only forward to their own email, and can create an alias", async ({ page }) => {
+test("non-admin can only forward to their own addresses, and can create an alias", async ({
+	page
+}) => {
 	const localPart = uniqueLocalPart("e2e.user");
 	await page.goto("/");
 	await page.getByRole("button", { name: "Create new address" }).click();
@@ -35,9 +37,9 @@ test("non-admin can only forward to their own email, and can create an alias", a
 	await expect(forwardTo).toContainText(USER.email);
 	await forwardTo.click();
 	const options = page.getByRole("listbox").getByRole("option");
-	await expect(options).toHaveCount(1);
-	await expect(options).toHaveText(USER.email);
-	await options.first().click();
+	await expect(options).toHaveCount(2);
+	await expect(options.filter({ hasText: USER_PLUS_EMAIL })).toHaveCount(1);
+	await options.filter({ hasText: USER.email }).click();
 
 	await dialog.getByRole("textbox", { name: "Address" }).fill(localPart);
 	await dialog.getByRole("button", { name: "Create address" }).click();

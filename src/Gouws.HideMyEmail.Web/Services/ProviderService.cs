@@ -10,7 +10,7 @@ public interface IProviderService
 {
 	Task<IReadOnlyList<ProviderDto>> GetProvidersAsync(CancellationToken ct);
 
-	/// <summary>All destinations for admins; only the caller's own email otherwise.</summary>
+	/// <summary>All destinations for admins; only the caller's own addresses otherwise.</summary>
 	Task<IReadOnlyList<DestinationDto>> GetDestinationsAsync(string? provider,
 		CancellationToken ct);
 }
@@ -45,7 +45,7 @@ public sealed class ProviderService(
 				.Select(u => u.Email)
 				.SingleAsync(ct);
 			destinations = destinations
-				.Where(d => string.Equals(d.Email, email, StringComparison.OrdinalIgnoreCase))
+				.Where(d => ForwardToPolicy.IsOwnAddress(email, d.Email))
 				.ToList();
 		}
 

@@ -86,6 +86,8 @@ export type CreateUserForm = z.infer<typeof createUserSchema>;
 export const editUserSchema = z.object({
 	displayName: z.string(),
 	isAdmin: z.boolean(),
+	/** Empty = no default. */
+	defaultForwardTo: z.string(),
 	/** Empty = leave the password unchanged. */
 	password: z
 		.string()

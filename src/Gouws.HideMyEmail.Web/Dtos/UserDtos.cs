@@ -9,7 +9,8 @@ public sealed record UserDto(
 	IReadOnlyList<string> Roles,
 	bool IsAdmin,
 	DateTime CreatedUtc,
-	int AliasCount);
+	int AliasCount,
+	string? DefaultForwardTo);
 
 public sealed class CreateUserRequest
 {
@@ -25,7 +26,9 @@ public sealed class CreateUserRequest
 	public bool IsAdmin { get; init; }
 }
 
-/// <summary>Null properties are left unchanged.</summary>
+/// <summary>
+/// Null properties are left unchanged; an empty string clears <c>DefaultForwardTo</c>.
+/// </summary>
 public sealed class UpdateUserRequest
 {
 	[MaxLength(200)]
@@ -34,4 +37,7 @@ public sealed class UpdateUserRequest
 	public bool? IsAdmin { get; init; }
 
 	public string? Password { get; init; }
+
+	[MaxLength(256)]
+	public string? DefaultForwardTo { get; init; }
 }

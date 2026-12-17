@@ -18,13 +18,16 @@ export const ADMIN = { email: "admin@example.test", password: "Dev-Admin-Passw0r
 
 /**
  * The non-admin. It must be a Fake-provider destination (me@example.test) because non-admins
- * can only forward to their own account email.
+ * can only forward to their own account email or a plus address of it.
  */
 export const USER = {
 	email: "me@example.test",
 	password: "Regular-User-Passw0rd!",
 	displayName: "Regular Me"
 };
+
+/** A plus address of the non-admin's, also a verified Fake-provider destination. */
+export const USER_PLUS_EMAIL = "me+cfrouting@example.test";
 
 /** The Fake provider pre-seeds these two importable rules (plus one skipped drop rule). */
 export const SEEDED_ALIASES = [
