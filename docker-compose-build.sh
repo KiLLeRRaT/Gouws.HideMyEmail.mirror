@@ -23,8 +23,8 @@ fi
 echo "Building version: $GITVERSION_SEMVER"
 echo "Informational:    $GITVERSION_INFORMATIONALVERSION"
 
-# Build container
-sudo -E docker compose build
+# Build container (--pull picks up patched .NET base images)
+sudo -E docker compose build --pull
 
 if $PUSH_IMAGES; then
 	# Push image and exit
