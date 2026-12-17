@@ -9,7 +9,18 @@ if [[ "$1" == "--push-images" ]]; then
 	PUSH_IMAGES=true
 fi
 
-IMAGE=gouws.hidemyemail
+# Image name without a tag, e.g. registry.example.org/gouws.hidemyemail. Unset builds a local-only
+# image and skips the push.
+CAN_PUSH=true
+if [[ -z "$HIDEMYEMAIL_IMAGE" ]]; then
+	if $PUSH_IMAGES; then
+		echo "--push-images needs HIDEMYEMAIL_IMAGE, e.g. registry.example.org/gouws.hidemyemail" >&2
+		exit 1
+	fi
+	CAN_PUSH=false
+	HIDEMYEMAIL_IMAGE=gouws.hidemyemail
+fi
+export HIDEMYEMAIL_IMAGE
 
 # Calculate version from GitVersion
 GITVERSION_CLI="dotnet --roll-forward Major $HOME/.nuget/packages/gitversion.msbuild/6.8.2/tools/net10.0/gitversion.dll"
@@ -28,18 +39,22 @@ sudo -E docker compose build --pull
 
 if $PUSH_IMAGES; then
 	# Push image and exit
-	sudo docker push "$IMAGE":"$GITVERSION_SEMVER"
+	sudo docker push "$HIDEMYEMAIL_IMAGE":"$GITVERSION_SEMVER"
 	echo ""
 	echo "Done. Images pushed:"
-	sudo docker images | grep gouws.hidemyemail | head -10
+	sudo docker images | grep -F "$HIDEMYEMAIL_IMAGE" | head -10
 	exit 0
 fi
 
 # Push image to registry?
-read -p "Push images to registry? (y/n) " -n 1 -r
-echo
-if [[ $REPLY =~ ^[Yy]$ ]]; then
-	sudo docker push "$IMAGE":"$GITVERSION_SEMVER"
+if $CAN_PUSH; then
+	read -p "Push images to registry? (y/n) " -n 1 -r
+	echo
+	if [[ $REPLY =~ ^[Yy]$ ]]; then
+		sudo docker push "$HIDEMYEMAIL_IMAGE":"$GITVERSION_SEMVER"
+	fi
+else
+	echo "HIDEMYEMAIL_IMAGE is not set, skipping the push."
 fi
 
 # Start containers?
@@ -51,4 +66,4 @@ fi
 
 echo ""
 echo "Done. Images tagged:"
-sudo docker images | grep gouws.hidemyemail | head -10
+sudo docker images | grep -F "$HIDEMYEMAIL_IMAGE" | head -10

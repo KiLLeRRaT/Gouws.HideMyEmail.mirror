@@ -35,6 +35,9 @@ backups/
 .dataprotection-keys/
 /data/
 
+# Local deploy script
+/docker-push-to-prod.sh
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

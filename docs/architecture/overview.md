@@ -196,13 +196,16 @@ lastSyncedUtc`.
 
 | | DEV | PROD |
 |---|---|---|
-| Public URL | `http://hidemyemail.gouws.devlocal:5180` (.NET) | `https://hidemyemail.example.org` |
+| Public URL | `http://hidemyemail.gouws.devlocal:5180` (.NET) | e.g. `https://hidemyemail.example.org` |
 | App listens on | `http://hidemyemail.gouws.devlocal:5180` (Kestrel, `launchSettings.json`) | `http://+:8088` inside the Docker container |
 | Webpack dev server | `http://hidemyemail.gouws.devlocal:3180` — **internal only, never browsed directly** | n/a |
 | TLS | none | terminated by Nginx Proxy Manager → container `:8088` |
 
-**Every request hits .NET.** `hidemyemail.gouws.devlocal` resolves
-to `127.0.0.1` via `/etc/hosts`. `AllowedHosts`: `hidemyemail.gouws.devlocal;hidemyemail.example.org;localhost`.
+**Every request hits .NET.** `hidemyemail.gouws.devlocal` resolves to `127.0.0.1` via `/etc/hosts`.
+
+`AllowedHosts` defaults to `hidemyemail.gouws.devlocal;localhost`. In PROD, set it in `.env` to the
+public hostname plus `localhost` (the container health check uses `localhost`). Any other host gets
+a 400.
 
 - `/api/*` and `/healthz` are handled by controllers and endpoints. Unknown `/api/*` returns 404
   and never index.html.
@@ -243,10 +246,11 @@ to `127.0.0.1` via `/etc/hosts`. `AllowedHosts`: `hidemyemail.gouws.devlocal;hid
   `VOLUME /data`, and `ASPNETCORE_ENVIRONMENT=Production`.
 - `docker-compose.yml` maps `8088:8088`, bind-mounts `./data` on `/data` (must be owned by UID
   1654), and supplies secrets through an `.env` file (git-ignored; `.env.example` committed).
-  `docs/deploy/server.docker-compose.yml` is the server copy (pulls `:latest`, no build).
-- Image `gouws.hidemyemail`, tagged with the GitVersion SemVer
-  and `latest` by `docker-compose-build.sh`. `.git` is not in the build context, so the version is
-  passed in as build args and GitVersion is disabled inside the image build.
+  `docs/deploy/server.docker-compose.yml` is the server copy (pulls
+  `HIDEMYEMAIL_IMAGE:HIDEMYEMAIL_VERSION` from its `.env`, no build).
+- The image name is `HIDEMYEMAIL_IMAGE` (default `gouws.hidemyemail`, local only).
+  `docker-compose-build.sh` tags it with the GitVersion SemVer. `.git` is not in the build context, so
+  the version is passed in as build args and GitVersion is disabled inside the image build.
 - `.dockerignore` excludes bin/obj/node_modules/dist/data/*.db/.git.
 - Migrations run at container start. Back up `/data` before upgrading an image.
 

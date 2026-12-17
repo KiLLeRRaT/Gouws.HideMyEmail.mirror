@@ -40,6 +40,8 @@ dev servers first. It uses `/usr/bin/google-chrome-stable` (override with `HME_E
 
 ## Cloudflare setup
 
+The examples use `example.org`; replace it with your own domain.
+
 Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a subdomain of the
 `example.org` zone.
 
@@ -78,26 +80,34 @@ Aliases live on `mail.example.org` (e.g. `test-address1@mail.example.org`), a su
 
 ## Deploy (PROD — Docker behind Nginx Proxy Manager)
 
-Image: `gouws.hidemyemail`, tagged with the GitVersion SemVer
-and `latest`. Versions come from GitVersion (`GitVersion.yml`: tags and branch names), so the repo
-needs at least one commit.
+The image is tagged with the GitVersion SemVer (`GitVersion.yml`: tags and branch names), so the repo
+needs at least one commit. Its name comes from `HIDEMYEMAIL_IMAGE`, e.g.
+`registry.example.org/gouws.hidemyemail`. Leave that unset to build a local `gouws.hidemyemail` image
+and skip the push.
 
-**First-time server setup** (in `/opt/hidemyemail/`):
+**First-time server setup** (in e.g. `/opt/hidemyemail/`):
 
 1. Copy [docs/deploy/server.docker-compose.yml](docs/deploy/server.docker-compose.yml)
    there as `docker-compose.yml`.
-2. Copy `.env.example` there as `.env` and fill it in (seed admin + Cloudflare).
+2. Copy `.env.example` there as `.env` and fill it in (seed admin + Cloudflare). Set `AllowedHosts`
+   to your public hostname plus `localhost`, or every request gets a 400. Add `HIDEMYEMAIL_IMAGE` and
+   `HIDEMYEMAIL_VERSION` (the image name and tag to run).
 3. `sudo mkdir -p data && sudo chown 1654:1654 data` (the container runs as non-root UID 1654).
-4. In NPM: proxy host `hidemyemail.example.org` → `http://<docker-host>:8088`, SSL on, websockets
-   not required.
+4. In Nginx Proxy Manager (NPM): proxy host `hidemyemail.example.org` →
+   `http://<docker-host>:8088`, SSL on, websockets not required.
 5. After first login, remove `Admin__Password` from `.env` (only used to seed the first admin).
 
 **Build and deploy** (from the repo root):
 
-- `./docker-compose-build.sh`: build and tag locally; it then asks whether to push and whether to
-  start the local containers. Before the first local start, create `.env` and run
-  `sudo mkdir -p data && sudo chown 1654:1654 data` in the repo root.
-- `./docker-push-to-prod.sh`: build, push, then `docker compose pull && up -d` on docker-host.
+- `./docker-compose-build.sh`: build and tag locally; it then asks whether to push (only when
+  `HIDEMYEMAIL_IMAGE` is set) and whether to start the local containers. Before the first local
+  start, create `.env` and run `sudo mkdir -p data && sudo chown 1654:1654 data` in the repo root.
+- `HIDEMYEMAIL_IMAGE=registry.example.org/gouws.hidemyemail ./docker-compose-build.sh --push-images`:
+  build and push without prompts.
+- On the server, set `HIDEMYEMAIL_VERSION` in `.env` to the new version, then run
+  `docker compose pull && docker compose up -d`.
+
+**Good to know:**
 
 - Container listens on http 8088. TLS, HSTS and the public hostname belong to NPM.
 - The `./data` bind mount (`/data` in the container) holds the SQLite DB and the Data Protection keys (auth cookies). **Back it up

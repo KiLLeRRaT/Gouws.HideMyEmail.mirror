@@ -10,7 +10,8 @@ the spec and API contract. Keep it up to date when behaviour changes.
 - `src/Gouws.HideMyEmail.Web/ClientApp/`: React 19 + MUI 7, webpack, Jest, Playwright (`e2e/`)
 - `src/Gouws.HideMyEmail.Web.Tests/`: xUnit, unit + WebApplicationFactory integration
 - `Dockerfile`, `docker-compose.yml`, `.env.example`: PROD container (local build/run)
-- `docker-compose-build.sh`, `docker-push-to-prod.sh`: versioned image build/push/deploy
+- `docker-compose-build.sh`: versioned image build/push. `HIDEMYEMAIL_IMAGE` sets the image name;
+  unset builds a local `gouws.hidemyemail` and skips the push
 - `docs/deploy/server.docker-compose.yml`: server compose file
 - `GitVersion.yml` + `GitVersion.MsBuild` (`src/Directory.Build.props`): versioning
 
@@ -24,7 +25,7 @@ the spec and API contract. Keep it up to date when behaviour changes.
 | E2E | `npm --prefix src/Gouws.HideMyEmail.Web/ClientApp run e2e` |
 | DEV run | `npm --prefix …/ClientApp start`, then `dotnet run --project src/Gouws.HideMyEmail.Web --launch-profile http` |
 | Image build (user runs) | `./docker-compose-build.sh` (prompts to push/start) |
-| Build + push + deploy (user runs) | `./docker-push-to-prod.sh` |
+| Image build + push (user runs) | `./docker-compose-build.sh --push-images` (needs `HIDEMYEMAIL_IMAGE`) |
 
 Agents' shells default to an older nvm Node, so plain `npm` is the wrong version. Run `nvm use`
 in the user's terminal, or call the binaries by path:
@@ -41,7 +42,8 @@ fails, pass `-p:DisableGitVersionTask=true`.
   `/api` proxy.
 - Dev login `admin@example.test` / `Dev-Admin-Passw0rd!`. The Fake provider (`example.test`)
   replaces Cloudflare in DEV. Delete `src/Gouws.HideMyEmail.Web/hidemyemail.db` to reset.
-- PROD: Docker, http `:8088`, behind Nginx Proxy Manager at `https://hidemyemail.example.org`. The
+- PROD: Docker, http `:8088`, behind Nginx Proxy Manager (e.g. `https://hidemyemail.example.org`).
+  `AllowedHosts` in `.env` must list the public hostname and `localhost` (health check). The
   `./data` bind mount on `/data` (owned by UID 1654) holds the DB, Data Protection keys and
   `backups/`.
 - Backups: `Services/DatabaseBackup/`, ported from another app of mine.

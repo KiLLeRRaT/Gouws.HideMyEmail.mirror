@@ -1,12 +1,17 @@
-# Server compose file. Copy to
-# /opt/hidemyemail/docker-compose.yml, next to its .env.
+# Server compose file. Copy to e.g. /opt/hidemyemail/docker-compose.yml, next to its .env.
+#
+# Set these in that .env as well (compose reads them from there):
+#   HIDEMYEMAIL_IMAGE=registry.example.org/gouws.hidemyemail
+#   HIDEMYEMAIL_VERSION=1.4.1
+#
+# Lock down port 8088 so that only your reverse proxy can reach it (see README.md, Deploy).
 #
 # ./data is a bind mount and must be writable by the container's non-root user (UID 1654, the
 # aspnet image's $APP_UID). One-time, in that directory:
 #   sudo mkdir -p data && sudo chown 1654:1654 data
 services:
   hidemyemail:
-    image: gouws.hidemyemail:latest
+    image: ${HIDEMYEMAIL_IMAGE:?}:${HIDEMYEMAIL_VERSION:?}
     container_name: hidemyemail
     restart: unless-stopped
     ports:
@@ -14,6 +19,6 @@ services:
     env_file:
       - .env
     environment:
-      - TZ=Pacific/Auckland
+      - TZ=Pacific/Auckland # your time zone
     volumes:
       - ./data:/data

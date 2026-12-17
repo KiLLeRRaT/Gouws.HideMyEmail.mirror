@@ -3,7 +3,7 @@
 #   sudo mkdir -p data && sudo chown 1654:1654 data
 services:
   hidemyemail:
-    image: gouws.hidemyemail:${GITVERSION_SEMVER:-0.0.0}
+    image: ${HIDEMYEMAIL_IMAGE:-gouws.hidemyemail}:${GITVERSION_SEMVER:-0.0.0}
     build:
       context: .
       dockerfile: Dockerfile
