@@ -34,8 +34,13 @@ test.describe.serial("sync from provider", () => {
 		for (const address of SEEDED_ALIASES) {
 			const row = table.getByRole("row").filter({ hasText: address });
 			await expect(row).toHaveCount(1);
-			await expect(row.getByText("Imported", { exact: true })).toBeVisible();
 			await expect(row.getByText("admin@example.test", { exact: true })).toBeVisible();
+			// Source isn't in the list; it's in the alias's detail dialog.
+			await row.getByRole("button", { name: `Edit ${address}` }).click();
+			const detail = page.getByRole("dialog", { name: address });
+			await expect(detail.locator('dt:text-is("Source") + dd')).toHaveText("Imported");
+			await detail.getByRole("button", { name: "Cancel" }).click();
+			await expect(detail).toBeHidden();
 		}
 		await expect(page.getByRole("status").filter({ hasText: "aliases" })).toHaveText("2 aliases");
 	});

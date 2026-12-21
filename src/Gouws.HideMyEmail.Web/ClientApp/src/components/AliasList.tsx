@@ -16,7 +16,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import type { AliasDto } from "../models/api";
 import { formatDate } from "../utils/format";
 import { visuallyHidden } from "../utils/visuallyHidden";
-import { MissingAtProviderChip, SourceChip } from "./AliasChips";
+import { MissingAtProviderChip } from "./AliasChips";
 import { AliasEnabledSwitch } from "./AliasEnabledSwitch";
 import { CopyAddressButton } from "./CopyAddressButton";
 import { EmailAddress } from "./EmailAddress";
@@ -67,7 +67,6 @@ function AliasTable({ aliases, showOwner, onEdit }: AliasListProps) {
 						<TableCell>Forwards to</TableCell>
 						{showOwner ? <TableCell>Owner</TableCell> : undefined}
 						<TableCell>Enabled</TableCell>
-						<TableCell>Source</TableCell>
 						<TableCell>Created</TableCell>
 						<TableCell align="right">
 							<Box component="span" sx={visuallyHidden}>
@@ -90,9 +89,6 @@ function AliasTable({ aliases, showOwner, onEdit }: AliasListProps) {
 							) : undefined}
 							<TableCell>
 								<AliasEnabledSwitch alias={alias} />
-							</TableCell>
-							<TableCell>
-								<SourceChip source={alias.source} />
 							</TableCell>
 							<TableCell sx={{ whiteSpace: "nowrap" }}>
 								<time dateTime={alias.createdUtc}>{formatDate(alias.createdUtc)}</time>
@@ -132,7 +128,6 @@ function AliasCards({ aliases, showOwner, onEdit }: AliasListProps) {
 							{showOwner ? ` · Owner ${alias.ownerEmail}` : ""}
 						</Typography>
 						<Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-							<SourceChip source={alias.source} />
 							{alias.isMissingAtProvider ? <MissingAtProviderChip /> : undefined}
 							<Typography variant="body2" color="text.secondary">
 								Created <time dateTime={alias.createdUtc}>{formatDate(alias.createdUtc)}</time>

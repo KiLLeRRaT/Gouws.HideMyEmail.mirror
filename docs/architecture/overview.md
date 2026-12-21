@@ -129,6 +129,9 @@ SQLite DB: `AddIdentityCore<AppUser>().AddRoles<IdentityRole>().AddEntityFramewo
   (not 403 — don't leak existence).
 - Admins see all aliases (`?ownerId=` filter) and can create aliases for any user (`ownerId` on
   create; defaults to self).
+- The aliases page shows an admin their own aliases by default: it sends `ownerId` = self unless
+  "All owners" is picked (page URL `?ownerId=all`, which sends no `ownerId`). This is a UI default
+  only. The API still returns every alias to an admin who sends no `ownerId`.
 - **Forward-to restriction:** a non-admin may only forward to a verified provider destination that
   is their own account email or a plus address of it (`casey@d` allows `casey+anything@d`, never the
   reverse), case-insensitive. Admins may pick any verified destination.

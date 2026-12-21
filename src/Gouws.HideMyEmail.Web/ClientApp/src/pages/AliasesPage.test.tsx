@@ -29,16 +29,17 @@ describe("aliases list", () => {
 		const first = within(screen.getByTestId("alias-row-1"));
 		expect(first.getByText("shop.fox.1@example.test")).toBeInTheDocument();
 		expect(first.getByText("Shopping")).toBeInTheDocument();
-		expect(first.getByText("Created")).toBeInTheDocument();
 		expect(first.getByRole("switch", { name: /forwarding enabled for shop.fox.1/i })).toBeChecked();
 
 		const second = within(screen.getByTestId("alias-row-2"));
-		expect(second.getByText("Imported")).toBeInTheDocument();
 		expect(second.getByText("Missing at provider")).toBeInTheDocument();
 		expect(second.getByText("bob@example.test")).toBeInTheDocument();
 		expect(second.getByRole("switch")).not.toBeChecked();
+		// Source only shows in the detail dialog.
+		expect(second.queryByText("Imported")).not.toBeInTheDocument();
+		expect(within(table).queryByRole("columnheader", { name: "Source" })).not.toBeInTheDocument();
 		expect(within(table).getByRole("columnheader", { name: "Owner" })).toBeInTheDocument();
-		expect(screen.getByRole("status")).toHaveTextContent("2 aliases");
+		expect(screen.getByRole("status")).toHaveTextContent(/^2 aliases$/);
 	});
 
 	it("copies an address to the clipboard and confirms with a snackbar", async () => {
@@ -86,14 +87,67 @@ describe("aliases list", () => {
 		expect(within(filters).getByRole("combobox", { name: "Owner" })).toBeInTheDocument();
 	});
 
+	it("shows an admin their own aliases by default, before the user list loads", async () => {
+		const warn = jest.spyOn(console, "warn");
+		try {
+			const api = setupApi({ users: [adminUser, normalUser] });
+			api.on("GET", "/api/users", () => new Promise(() => undefined));
+			renderApp("/");
+
+			const owner = await screen.findByRole("combobox", { name: "Owner" });
+			expect(owner).toHaveTextContent("Ada Admin");
+			await waitFor(() => expect(api.calls("GET", "/api/aliases")).not.toHaveLength(0));
+			expect(api.calls("GET", "/api/aliases")[0]?.url.searchParams.get("ownerId")).toBe(
+				adminUser.id
+			);
+			expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
+			expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/out-of-range/));
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("shows every owner's aliases when an admin picks All owners", async () => {
+		const api = setupApi({ users: [adminUser, normalUser], aliases: [makeAlias({ id: 1 })] });
+		const { user } = renderApp("/");
+		await screen.findByTestId("alias-row-1");
+
+		await user.click(screen.getByRole("combobox", { name: "Owner" }));
+		await user.click(await screen.findByRole("option", { name: "All owners" }));
+
+		await waitFor(() => expect(lastListQuery(api)?.has("ownerId")).toBe(false));
+		expect(screen.getByTestId("location")).toHaveTextContent("ownerId=all");
+		expect(screen.getByRole("combobox", { name: "Owner" })).toHaveTextContent("All owners");
+		expect(screen.getByRole("status")).toHaveTextContent(/^1 alias$/);
+	});
+
+	it("sends no owner for an All owners link", async () => {
+		const api = setupApi({ users: [adminUser, normalUser], aliases: [makeAlias({ id: 1 })] });
+		renderApp("/?ownerId=all");
+		await screen.findByTestId("alias-row-1");
+
+		const lists = api.calls("GET", "/api/aliases");
+		expect(lists.length).toBeGreaterThan(0);
+		expect(lists.every((r) => !r.url.searchParams.has("ownerId"))).toBe(true);
+	});
+
 	it("filters by owner for admins", async () => {
-		const api = setupApi({ users: [adminUser, normalUser] });
+		const api = setupApi({ users: [adminUser, normalUser], aliases: [makeAlias({ id: 1 })] });
 		const { user } = renderApp("/");
 
 		await user.click(await screen.findByRole("combobox", { name: /owner/i }));
 		await user.click(await screen.findByRole("option", { name: "Bob" }));
 
 		await waitFor(() => expect(lastListQuery(api)?.get("ownerId")).toBe(normalUser.id));
+		expect(screen.getByTestId("location")).toHaveTextContent(`ownerId=${normalUser.id}`);
+		// Another owner is a real filter, unlike the default.
+		await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^1 alias match$/));
+
+		// Picking yourself again returns to the default, with no param.
+		await user.click(screen.getByRole("combobox", { name: /owner/i }));
+		await user.click(await screen.findByRole("option", { name: "Ada Admin" }));
+		await waitFor(() => expect(lastListQuery(api)?.get("ownerId")).toBe(adminUser.id));
+		expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/);
 	});
 
 	it("shows an empty state with a call to action when there are no aliases", async () => {
@@ -135,10 +189,11 @@ describe("aliases list", () => {
 			matches: query.includes("max-width")
 		})) as typeof window.matchMedia;
 		try {
-			setupApi({ aliases: [makeAlias({ id: 1, localPart: "phone.1" })] });
+			setupApi({ aliases: [makeAlias({ id: 1, localPart: "phone.1", source: "Imported" })] });
 			renderApp("/");
 			const list = await screen.findByRole("list", { name: "Aliases" });
 			expect(within(list).getByText("phone.1@example.test")).toBeInTheDocument();
+			expect(within(list).queryByText("Imported")).not.toBeInTheDocument();
 			expect(screen.queryByRole("table")).not.toBeInTheDocument();
 			expect(within(list).getByRole("button", { name: "Edit phone.1@example.test" })).toBeVisible();
 		} finally {
@@ -186,6 +241,32 @@ describe("phone layout", () => {
 			restore();
 		}
 	});
+
+	it("counts another owner as a filter, but not the default of your own", async () => {
+		const restore = emulatePhoneViewport();
+		try {
+			setupApi({ users: [adminUser, normalUser], aliases: [makeAlias({ id: 1 })] });
+			renderApp("/");
+			await screen.findByTestId("alias-row-1");
+			const search = screen.getByRole("search", { name: "Filter aliases" });
+			expect(within(search).getByRole("button", { name: "Filters" })).toBeInTheDocument();
+		} finally {
+			restore();
+		}
+	});
+
+	it("counts a specific other owner in the filter toggle", async () => {
+		const restore = emulatePhoneViewport();
+		try {
+			setupApi({ users: [adminUser, normalUser], aliases: [makeAlias({ id: 1 })] });
+			renderApp(`/?ownerId=${normalUser.id}`);
+			await screen.findByTestId("alias-row-1");
+			const search = screen.getByRole("search", { name: "Filter aliases" });
+			expect(within(search).getByRole("button", { name: "Filters (1)" })).toBeInTheDocument();
+		} finally {
+			restore();
+		}
+	});
 });
 
 describe("admin gating", () => {
@@ -203,6 +284,7 @@ describe("admin gating", () => {
 		expect(screen.queryByRole("columnheader", { name: "Owner" })).not.toBeInTheDocument();
 		expect(screen.queryByRole("combobox", { name: /owner/i })).not.toBeInTheDocument();
 		expect(api.calls("GET", "/api/users")).toHaveLength(0);
+		expect(lastListQuery(api)?.has("ownerId")).toBe(false);
 	});
 
 	it("redirects a non-admin who opens /users directly", async () => {

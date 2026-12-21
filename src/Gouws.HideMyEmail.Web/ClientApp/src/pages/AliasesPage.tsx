@@ -30,6 +30,9 @@ import { selectFieldProps } from "../utils/fieldProps";
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
+/** `ownerId` page param that shows every owner's aliases to an admin. */
+const ALL_OWNERS = "all";
+
 type EnabledFilter = "" | "true" | "false";
 
 export function AliasesPage() {
@@ -39,7 +42,12 @@ export function AliasesPage() {
 	const enabledParam = params.get("enabled");
 	const enabled: EnabledFilter =
 		enabledParam === "true" || enabledParam === "false" ? enabledParam : "";
-	const ownerId = user.isAdmin ? (params.get("ownerId") ?? "") : "";
+	// Admins see their own aliases unless the URL names another owner or ALL_OWNERS. The default
+	// has no param, so it has one canonical URL.
+	const ownerFilter = user.isAdmin ? params.get("ownerId") || user.id : "";
+	const ownerId = ownerFilter === ALL_OWNERS ? "" : ownerFilter;
+	// Only someone else's aliases narrow the list; "mine" and "all" are both the unfiltered view.
+	const otherOwner = !!ownerId && ownerId !== user.id;
 
 	const [searchText, setSearchText] = useState(params.get("search") ?? "");
 	const search = useDebouncedValue(searchText.trim(), SEARCH_DEBOUNCE_MS);
@@ -53,7 +61,7 @@ export function AliasesPage() {
 		}),
 		[search, domain, enabled, ownerId]
 	);
-	const hasFilters = !!(query.search || query.domain || enabled || query.ownerId);
+	const hasFilters = !!(query.search || query.domain || enabled || otherOwner);
 
 	const aliases = useAliases(query);
 	const providers = useProviders();
@@ -93,7 +101,9 @@ export function AliasesPage() {
 	};
 
 	const list = aliases.data;
-	const activeFilterCount = [domain, enabled, ownerId].filter(Boolean).length;
+	const activeFilterCount = [domain, enabled, otherOwner].filter(Boolean).length;
+	// The signed-in admin is known before /api/users loads, so the default shows from first render.
+	const owners = users.data ?? [user];
 
 	const searchField = (
 		<TextField
@@ -157,13 +167,15 @@ export function AliasesPage() {
 					{...selectFieldProps("ownerId")}
 					select
 					label="Owner"
-					value={(users.data ?? []).some((u) => u.id === ownerId) ? ownerId : ""}
-					onChange={(event) => setParam("ownerId", event.target.value)}
+					value={owners.some((u) => u.id === ownerFilter) ? ownerFilter : ALL_OWNERS}
+					onChange={(event) =>
+						setParam("ownerId", event.target.value === user.id ? "" : event.target.value)
+					}
 					size="small"
 					sx={{ minWidth: 200 }}
 				>
-					<MenuItem value="">All owners</MenuItem>
-					{(users.data ?? []).map((u) => (
+					<MenuItem value={ALL_OWNERS}>All owners</MenuItem>
+					{owners.map((u) => (
 						<MenuItem key={u.id} value={u.id}>
 							{u.displayName || u.email}
 						</MenuItem>

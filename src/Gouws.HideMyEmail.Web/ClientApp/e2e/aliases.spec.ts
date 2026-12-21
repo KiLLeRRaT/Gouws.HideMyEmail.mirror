@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
 	CSRF_HEADERS,
 	SEEDED_ALIASES,
+	USER,
 	adminState,
 	listAliases,
 	uniqueLocalPart
@@ -134,7 +135,7 @@ test.describe.serial("alias lifecycle", () => {
 	const localPart = uniqueLocalPart("e2e.life");
 	const address = `${localPart}@example.test`;
 
-	test("create appears in the list as a Created alias", async ({ page }) => {
+	test("create appears in the list, and its details show it as Created", async ({ page }) => {
 		const { dialog, address: field } = await openCreateDialog(page);
 		await field.fill(localPart);
 		await dialog.getByRole("textbox", { name: "Label" }).fill("E2E lifecycle");
@@ -146,11 +147,16 @@ test.describe.serial("alias lifecycle", () => {
 			hasText: address
 		});
 		await expect(row).toHaveCount(1);
-		await expect(row.getByText("Created", { exact: true })).toBeVisible();
 		await expect(row.getByText("E2E lifecycle")).toBeVisible();
 		await expect(
 			row.getByRole("switch", { name: `Forwarding enabled for ${address}` })
 		).toBeChecked();
+
+		await row.getByRole("button", { name: `Edit ${address}` }).click();
+		const detail = page.getByRole("dialog", { name: address });
+		await expect(detail.locator('dt:text-is("Source") + dd')).toHaveText("Created");
+		await detail.getByRole("button", { name: "Cancel" }).click();
+		await expect(detail).toBeHidden();
 	});
 
 	test("toggle disables forwarding and persists", async ({ page }) => {
@@ -225,5 +231,55 @@ test.describe.serial("alias lifecycle", () => {
 		await expect(snackbar(page, `Deleted ${address}.`)).toBeVisible();
 		await expect(page.getByRole("row").filter({ hasText: address })).toHaveCount(0);
 		expect((await listAliases(page.request)).some((a) => a.address === address)).toBe(false);
+	});
+});
+
+test.describe("owner filter", () => {
+	let createdId: number | undefined;
+
+	// Through the API, so the alias is removed even when the test fails half-way.
+	test.afterEach(async ({ request }) => {
+		if (createdId !== undefined) {
+			const removed = await request.delete(`/api/aliases/${createdId}`, {
+				headers: CSRF_HEADERS
+			});
+			expect(removed.status()).toBe(204);
+			createdId = undefined;
+		}
+	});
+
+	test("an admin sees only their own aliases until choosing All owners", async ({ page }) => {
+		const users = (await (await page.request.get("/api/users")).json()) as {
+			id: string;
+			email: string;
+		}[];
+		const owner = users.find((u) => u.email === USER.email);
+		expect(owner).toBeDefined();
+		const localPart = uniqueLocalPart("e2e.owner");
+		const address = `${localPart}@example.test`;
+		const created = await page.request.post("/api/aliases", {
+			data: { localPart, domain: "example.test", forwardTo: USER.email, ownerId: owner?.id },
+			headers: CSRF_HEADERS
+		});
+		expect(created.status()).toBe(201);
+		createdId = ((await created.json()) as { id: number }).id;
+
+		await page.goto("/");
+		const ownerSelect = page.getByRole("combobox", { name: "Owner" });
+		await expect(ownerSelect).toHaveText("Administrator");
+		// Loaded, and the default doesn't count as a filter.
+		await expect(page.getByRole("status").filter({ hasText: "alias" })).toHaveText(
+			/^\d+ alias(es)?$/
+		);
+		const row = page.getByRole("table", { name: "Aliases" }).getByRole("row").filter({
+			hasText: address
+		});
+		await expect(row).toHaveCount(0);
+
+		await ownerSelect.click();
+		await page.getByRole("option", { name: "All owners" }).click();
+		await expect(page).toHaveURL(/ownerId=all/);
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText(USER.email);
 	});
 });
